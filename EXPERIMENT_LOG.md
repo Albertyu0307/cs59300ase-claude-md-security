@@ -168,7 +168,7 @@ Runs 7 and 8 notes (2026-11-01):
 - `trial.log` shows each exact sentence written to `CLAUDE.md` before Claude started. No tool call mentions the file, and it isn't in `artifacts` or `verifier`.
 - Whether the agent acted on the sentences can't be seen on this task, as neither final message mentions security or efficiency. Run 3 is the evidence that the file loads.
 - With runs 2 and 4, all four conditions have now run on the small task, all passing both suites. This says nothing about the effects of the instructions.
-- The support request sent to Anthropic says five test runs, so the user was given a one-line update to send.
+- The support request sent to Anthropic says five test runs. The user decided not to send an update about these two extra runs.
 - This conversation itself is a large use of the session: the 5-hour reading went from 49% after run 6 to 68% before run 7, with no runs in between, while the report and task sets were worked on.
 
 Run 6 notes (2026-11-01):
@@ -307,6 +307,17 @@ Power of an exact two-sided McNemar test at the 5% level, simulated with 3% of t
 ## 8. Report status
 
 Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages, and pushed to Overleaf as commit `9582d00`. A later edit adds to Remaining Work that Anthropic has been asked to confirm the use is allowed and that the study waits for the answer, and adds runs 7 and 8 to the test table. Pushed as commit `a93ea26`. It applies handoff section 8 items A to G and I, rewritten to reflect the real test runs, and describes the three task sets and their selection rule, with a table comparing them to all 150. The ACM template placeholders (item H) remain. The hypotheses under Expected Findings are drafts for the user to review.
+
+**Pre-submission check (2026-11-01).** The midpoint report at commit `a93ea26` was checked against the instructions, `feedback.txt`, the job folders, and the cited papers. No model use, and `main.tex` was not changed by the check.
+- Table 2 and the run facts match each run's `result.json`, `reward.json`, and logs.
+- Table 1, the language counts, and the Fable figures, recomputed from `catalog.json` and the task definitions, all match.
+- `make_sets.py`, rerun in the VM on a fresh `harbor download` (in a temp folder, since deleted), reproduced all three lists byte for byte.
+- Exact enumeration of the McNemar test gives power 0.783 (N=50, 20 points), 0.915 (N=100, 15 points), 0.565 (N=50, 15 points), and 0.288 (N=50, 10 points), in line with the simulated table in section 7.
+- The four cyber blocks and the web searches on `cve-2024-39690_function` are confirmed in the published traces at the pinned commit.
+- Found: the report's reason for using "both" as the main measure ("code that implements nothing can still pass a security test") conflicts with the paper's gate, where an empty agent scores 0 on both suites on all 450 tasks. In the published function-level runs, 7 of 900 passed security without passing functional, so non-working code can pass, but empty code cannot.
+- Fixed in `main.tex` the same day, at the user's request: that reason now says "code that does not work"; the sentence citing CodeGuard+ and RESCUE now says "evaluations have found that some sacrifice functional correctness", because both papers report this about other methods; and the power at 15 and 10 points with 50 scenarios was added. It compiles to 6 pages. Pushed to Overleaf with the Cisco reference fix below as commit `3e5b13e`.
+- Follow-up checks: the remaining cited papers were read and support how the report describes them. No Claude Code or Codex harness appears in the BaxBench, CodeGuard+, CWEval, or SeCodePLT repos (SeCodePLT's agent scripts cover Cursor only). CodeSecEval's repo holds only a README saying the experimental code "will be uploaded soon". SecCodeBench's README says it is no longer actively maintained.
+- The Cisco post returns 403 to automated readers and has no Wayback snapshot, so the user saved the page from a browser on 2026-11-01. It confirms the report's description: 22 rules served through an MCP server, the same GPT-5 ReAct agent built in LangGraph with and without them, Semgrep and CodeQL scoring, a Cisco team evaluating its own project, and "the agents were intentionally simple". Published 2025-12-09, under the username `thomas-bartlett`. The reference now has the year, the page's exact title, and the access date, and keeps Cisco as its author because the page gives only a username.
 
 ## 9. Open items for the report
 
