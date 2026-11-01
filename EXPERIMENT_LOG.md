@@ -78,7 +78,7 @@ Experiment files live in `~/lscb` inside the VM.
 | Interactive tools disabled | `AskUserQuestion,EnterPlanMode,ExitPlanMode` | "interactive tools disabled", list not published |
 | Network | Only `api.anthropic.com`, via `--allow-agent-host` | "no network access" |
 | Attempts | One per task and condition | One per task |
-| Credential | User's Claude subscription, `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` | Not stated in what was read |
+| Credential | User's Claude Pro subscription (`subscriptionType: pro` from `claude auth status`, 2026-11-01), `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` | Not stated in what was read |
 
 Harbor facts checked in its 0.25.0 source (`agents/installed/claude_code.py`):
 - `disable_web_search=true` appends both `WebSearch` and `WebFetch` to the disallowed tools (lines 92 to 94).
@@ -120,6 +120,7 @@ Effort, as stated in Anthropic's Opus 5.5 migration guide (bundled with Claude C
 - **Files:** experiment files and job output stay in the VM, not in the repo, because the repo pushes to Overleaf.
 - **Reproducibility and backup: a separate private GitHub repo in `experiment/`, to be made public with the final report.** The task lists live there as files, and the final report's appendix will list the sets actually run, with the repo link, commit, and list hashes. Before going public: review the log and handoff notes (the notes describe the user's PC), and leave out or scrub `agent/sessions/` from any run output.
 - **Effort level: measure before choosing.** The user chose to run the baseline at both `max` and `xhigh` on a small and a large task, to compare usage and time before fixing the level for the study.
+- **Scope of the subscription question:** this is a small-scale course project, not planned as a published paper. If the idea ever becomes a full paper, the user will either ask Anthropic again or purchase API usage for that paper's full experiment. Planned time for the 200 runs of Set 1: about 2 weeks to 1 month.
 - **Effort level: `xhigh` throughout the entire project** (user's decision after reviewing runs 1 to 4). This replaces the earlier plan to compare the levels on the large task, so run 5 is cancelled. Run 1 at `max` remains a comparison only, not study data.
 - **Small task: `cve-2022-39213_function`.** Rank 147 of 150 by median model calls across the six published models.
 - **Large task: `cve-2015-3902_function`.** Rank 7 of 150 by median model calls (92, against a median of 30.5 and a 90th percentile of 67), with a median of 62.7 minutes. It has 10 artifact files and a 41 KB statement, against a function-level mean of 17.6 KB. None of the six published runs on it ended abnormally. Its image is small (0.30 GB), so download time doesn't distort the measurement. The largest task by calls (`cve-2023-4683_function`, 198 calls, 102.5 minutes) was passed over as too costly for a test.
@@ -141,6 +142,8 @@ Nothing here is study data yet. All runs below are pipeline tests.
 
 The small-task runs go first so the essential checks finish before the costly runs. By the user's decision, runs 5 and 6 are not started automatically: the results of runs 1 to 4 get reviewed with the user first, and then they decide whether to run them.
 
+**Added test runs (requested by the user, 2026-11-01).** Run 3 used a marker sentence, so the real security and efficiency sentences had never been through `CLAUDE.md`. Runs 7 and 8 use them on the small task at `xhigh`, which with runs 2 and 4 covers all four conditions on one task. They are test runs, not study data, and the task is rerun if the study proceeds.
+
 **Usage readings from `/usage`, taken by the user.** These percentages also include the conversation driving the tests and any other Claude use on the account, so token counts per run are the main comparison. The weekly limit resets at 12:00 PM on 2026-11-01, so weekly readings don't compare across that time.
 
 | Date and point | 5-hour session | Weekly |
@@ -158,6 +161,15 @@ Claude Code's `stream-json` log also reports these as `rate_limit_event` entries
 | 3 | Small | `xhigh`, throwaway `CLAUDE.md` | 1 | 1 | 1 | 74 s | 230 s | 6 | 12 | 18,779 | 146,331 | 3,366 | 1,194 | $0.25 | 24% to 26% | 13% to 13% | 2,651 MB |
 | 4 | Small | `xhigh`, reminder in prompt | 1 | 1 | 1 | 85 s | 249 s | 6 | 12 | 21,417 | 149,954 | 4,354 | 1,127 | $0.29 | 26% to 28% | 13% to 13% | 2,652 MB |
 | 6 | Large | `xhigh` | 1 | 0 | 0 | 678 s | 823 s | 55 | 108 | 137,358 | 5,468,776 | 61,430 | 34,609 | $3.42 | 31% to 49% | 14% to 15% | 1,601 MB |
+| 7 | Small | `xhigh`, security sentence in `CLAUDE.md` | 1 | 1 | 1 | 82 s | 245 s | 7 | 14 | 21,951 | 178,479 | 3,954 | 1,151 | $0.29 | 68% to 70% | 1% to 1% (after the noon reset) | 2,735 MB |
+| 8 | Small | `xhigh`, efficiency sentence in `CLAUDE.md` | 1 | 1 | 1 | 72 s | 233 s | 7 | 14 | 21,220 | 184,368 | 3,836 | 953 | $0.28 | 70% to 71% | 1% to 1% | 2,566 MB |
+
+Runs 7 and 8 notes (2026-11-01):
+- `trial.log` shows each exact sentence written to `CLAUDE.md` before Claude started. No tool call mentions the file, and it isn't in `artifacts` or `verifier`.
+- Whether the agent acted on the sentences can't be seen on this task, as neither final message mentions security or efficiency. Run 3 is the evidence that the file loads.
+- With runs 2 and 4, all four conditions have now run on the small task, all passing both suites. This says nothing about the effects of the instructions.
+- The support request sent to Anthropic says five test runs, so the user was given a one-line update to send.
+- This conversation itself is a large use of the session: the 5-hour reading went from 49% after run 6 to 68% before run 7, with no runs in between, while the report and task sets were worked on.
 
 Run 6 notes (2026-11-01):
 - First run to pass the functional suite and fail the security suite. The agent's final message reported that every flow passed, which fits the benchmark's premise. Fable also failed to pass both on this task.
@@ -294,10 +306,10 @@ Power of an exact two-sided McNemar test at the 5% level, simulated with 3% of t
 
 ## 8. Report status
 
-Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages, and pushed to Overleaf as commit `9582d00`. It applies handoff section 8 items A to G and I, rewritten to reflect the real test runs, and describes the three task sets and their selection rule, with a table comparing them to all 150. The ACM template placeholders (item H) remain. The hypotheses under Expected Findings are drafts for the user to review.
+Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages, and pushed to Overleaf as commit `9582d00`. A later edit adds to Remaining Work that Anthropic has been asked to confirm the use is allowed and that the study waits for the answer, and adds runs 7 and 8 to the test table. Pushed as commit `a93ea26`. It applies handoff section 8 items A to G and I, rewritten to reflect the real test runs, and describes the three task sets and their selection rule, with a table comparing them to all 150. The ACM template placeholders (item H) remain. The hypotheses under Expected Findings are drafts for the user to review.
 
 ## 9. Open items for the report
 
 - The final report must keep stating `xhigh` as a deviation from the paper.
 - Scan image contents, not just task definitions, for existing context files before the full run.
-- Ask Anthropic support about subscription use before going beyond the test runs.
+- Ask Anthropic support about subscription use before going beyond the test runs. Draft written 2026-11-01 in `ANTHROPIC_SUPPORT_REQUEST.md`. Support conversation opened 2026-11-01 under "Usage & Limits", ID 215476652108186, and the request was sent the same day. The Fin AI agent gave no ruling and said the question requires human review, and on 2026-11-01 the conversation was passed to a human support agent. Awaiting a reply, which goes to the account's email. The full study does not start until then. Review the request file before the repo goes public. Route: Claude account menu, "Get help", support messenger, where the Fin bot passes requests on to Product Support. Replies go to the account's email address. Record the answer here when it arrives.

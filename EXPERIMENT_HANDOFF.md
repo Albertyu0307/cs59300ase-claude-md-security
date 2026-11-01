@@ -258,7 +258,7 @@ Task statements: 16 of 150 function-level statements contain "security", "secure
 2. Use those measurements to work out how many runs the subscription's limits allow, and over how long.
 3. If the limits don't allow 600 runs, reduce the sample. Instructor feedback accepts N=50 to 100, which gives 200 to 400 runs.
 4. Before scaling beyond the test runs, ask Anthropic support in writing whether the full study is acceptable on a subscription, describing the setup exactly. The terms above leave this open, and the downside of guessing is losing the account.
-5. Fallbacks that also cost nothing extra: plan API credits if on Max or Ultra, or API credits from the instructor's group if they have any.
+5. Fallback that also costs nothing extra: API credits from the instructor's group, if they have any. The account is on Pro (confirmed 2026-11-01), and the search summary above listed plan API credits only for Max and Ultra.
 
 ## 8. Report updates (not yet applied)
 
