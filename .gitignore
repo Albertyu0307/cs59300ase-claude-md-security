@@ -1,0 +1,10 @@
+# Credentials
+.env
+*.env
+
+# Run output: review before adding, because agent/sessions/ holds account details
+jobs/
+measurements/
+
+__pycache__/
+*.pyc
