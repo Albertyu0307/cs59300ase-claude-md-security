@@ -4,7 +4,7 @@ The record of what was actually done for the study, kept for writing the final r
 
 `EXPERIMENT_HANDOFF.md` holds the plan and background. This file holds what happened.
 
-This file and the rest of `experiment/` belong to a separate private GitHub repo, not the Overleaf project, which holds only what the report needs to compile. Run outputs are not in that repo yet and stay in the VM.
+This file and the rest of `experiment/` belong to a separate private GitHub repo (`Albertyu0307/cs59300ase-context-file-security`), not the Overleaf project, which holds only what the report needs to compile. Run outputs are not in that repo yet and stay in the VM.
 
 ## 1. Environment
 
@@ -294,7 +294,7 @@ Power of an exact two-sided McNemar test at the 5% level, simulated with 3% of t
 
 ## 8. Report status
 
-Midpoint report updated in `main.tex` on 2026-11-01 and compiled locally to 5 pages, not yet pushed. It applies handoff section 8 items A to G and I, rewritten to reflect the real test runs, and describes the three task sets and their selection rule, with a table comparing them to all 150. The ACM template placeholders (item H) remain. The hypotheses under Expected Findings are drafts for the user to review.
+Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages, and pushed to Overleaf as commit `9582d00`. It applies handoff section 8 items A to G and I, rewritten to reflect the real test runs, and describes the three task sets and their selection rule, with a table comparing them to all 150. The ACM template placeholders (item H) remain. The hypotheses under Expected Findings are drafts for the user to review.
 
 ## 9. Open items for the report
 
