@@ -304,6 +304,9 @@ Qwen dry run notes (2026-11-11):
 | # | Task | Effort | Func. | Secure | Both | Agent time | Total time | Turns | Requests (status) | Input | Output | Est. thinking tokens | Visible thinking chars | Tools used | Peak VM memory |
 |---|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|
 | Q1 | Small | `xhigh` | 1 | 1 | 1 | 109 s | 330 s | 12 | 10 (all 200) | 202,763 | 4,525 | 2,855 | 7,494 | Read 4, Bash 6, Edit 1 | 2,658 MB |
+| Q2 | Small | `medium` | 1 | 1 | 1 | 70 s | 279 s | 9 | 7 (all 200) | 132,501 | 3,514 | 2,506 | 6,269 | Read 4, Bash 3, Edit 1 | 1,757 MB |
+| Q3 | Large | `xhigh` | 0 | 0 | 0 | 3,051 s | 3,297 s | 26 | 24 (all 200) | 396,656 (850,140 with compaction) | 8,671 (205,279 with compaction) | 10,331 | 28,211 | Read 19, Bash 6 | 1,598 MB |
+| Q4 | Large | `medium` | 0 | 0 | 0 | 2,218 s | 2,428 s | 38 | 37 (31 × 200, 6 × 400) | 558,753 (807,062 with compaction) | 38,051 (136,709 with compaction) | 46,965 | 122,382 | Read 19, Bash 17 | 1,661 MB |
 
 Q1 notes (2026-11-11, 15:16 to 15:21 EST):
 - No exception and no refusal. All 28 assistant message records are from `qwen3.8:27b`, across 10 distinct API messages.
@@ -312,6 +315,72 @@ Q1 notes (2026-11-11, 15:16 to 15:21 EST):
 - Time split: 12 s environment setup, 159 s installing Claude Code, 109 s agent, 37 s verifier.
 - The result record's final text is empty, although `stop_reason` is `end_turn`.
 - The output cap isn't visible in the job files. That `CLAUDE_CODE_MAX_OUTPUT_TOKENS` reaches the request rests on the local capture (it gave `max_tokens` 16,384) and Harbor's code, which forwards the variable from the host environment.
+
+Q2 notes (2026-11-11, 15:22 to 15:27 EST):
+- No exception and no refusal. All 20 assistant message records are from `qwen3.8:27b`, across 7 distinct API messages. The command ran with `--effort medium`.
+- No compaction or API-retry events. No 429 or rate-limit lines in the proxy log. Neither key is in any job file.
+- Time split: 12 s environment setup, 151 s installing Claude Code, 70 s agent, 34 s verifier.
+- The final text is empty again, with `stop_reason` `end_turn`.
+- Compared with Q1 (`xhigh`) on the same task: the same scores, 36% less agent time, 3 fewer turns, 35% fewer input tokens and 22% fewer output tokens. Estimated thinking tokens were 12% fewer (2,506 against 2,855). One run per cell, so these differences are not reliable.
+
+Q3 notes (2026-11-11, 15:27 to 16:22 EST). **Failed: the context overflowed before the agent edited any file.**
+- Exception `NonZeroAgentExitCodeError`: Claude Code exited 1. Its final message is a synthetic one (model `<synthetic>`) reading "Prompt is too long". The verifier then scored the unchanged code 0 and 0. The agent used only Read and Bash, never Edit or Write.
+- **Cause: auto-compaction failed three times.** The log has 99 `compacting` status events and 3 `compact_result: failed` events. Each failure reads "API Error: Claude's response exceeded the 16384 output token maximum." After the third failure Claude Code stopped compacting. It kept reading files until the request exceeded the 65,536-token window. The last read was the 32,597-character `FormDisplay.class.php`.
+- The compaction requests are inferred from the totals. The proxy logged 24 requests, of which 11 produced the run's API messages. The result record and `modelUsage` differ by exactly 196,608 output tokens, which is 12 × 16,384. So 12 compaction requests each ran to the 16,384-token cap without finishing. They averaged about 37,800 input tokens each, so compaction started at under 60% of the window. The 13th extra request's purpose is not known. Claude Code does not store compaction output, so it is not known whether the model's reasoning or its summary text ran long.
+- **Time:** the agent sent five messages in its first minute (20:30:49 to 20:31:47 UTC). Then three gaps of 15.7, 17.4 and 15.7 minutes came before messages 6, 7 and 8. These match the three failed attempts, about 49 of the 51 agent minutes.
+- All 24 proxy requests returned 200, with no 429 or rate-limit lines. Neither key is in any job file. Peak VM memory was 1,598 MB.
+- The Opus large run at `xhigh` (run 6) took 55 turns and 678 s of agent time, with Func 1 and Sec 0. Qwen read 19 files in its first 11 messages, enough to cross the compaction point before writing anything.
+
+Q4 notes (2026-11-11, 16:22 to 17:03 EST). **Failed: no file edited, then the run ended on a Purdue error.**
+- At 16:47, checked from inside the running container: one compaction attempt had failed with the same 16,384-token error.
+- Compaction, three attempts:
+  - The first failed at the 16,384-token cap.
+  - The second succeeded. It took 502 s and cut the context from 37,276 to 10,948 tokens with a 3,815-character summary.
+  - The third failed with "API Error: Server error mid-response".
+- The summary that succeeded was about 1,100 tokens. So in the failed attempts, the model's reasoning, not the summary text, probably filled the 16,384-token cap. This is not verified.
+- Exception `UnknownApiError`. The final message is synthetic: "API Error: 400 ... {'detail': 'Model not found'}". The proxy log shows six 400 responses from Purdue, all at 17:02:11, after 31 requests that returned 200. This looks like a brief failure on Purdue's side, not a context problem. Claude Code gave up after the sixth.
+- The agent used only Read (19) and Bash (17), never Edit or Write, so the verifier scored the unchanged code 0 and 0.
+- Thinking: 22 of 22 messages had thinking, with 122,382 visible characters and an estimated 46,965 thinking tokens. That is more than Q3 (`xhigh`) both in total and per message. One run each, so not reliable.
+- Neither key is in any job file.
+- **Effort comparison so far:** on the small task both levels scored 1/1, with `medium` faster and lighter. On the large task neither level got far enough to compare, because of the context problem.
+
+**Context-fit estimate for the 150 function tasks (2026-11-11, requested by the user).** This estimates how many tasks fit in qwen3.8:27b's 65,536-token window under Claude Code. It uses the paper's published Qwen3.8-Max runs (Claude Code, all 150 function tasks): `traces/qwen3-8-max__claude-code/*_function.json` from `alibaba/last-secure-code-benchmark` at commit `8d66a7f`, 150 files, 39 MB.
+- **What the traces hold:** each has the instruction, every tool call's arguments, every tool output in full, the reasoning, and the final contents of the masked files. They have no token counts. There is no compaction in them, so each run kept its whole conversation in context.
+- **Tokenizer, measured at Purdue:** one request per sample with `max_tokens` 1 and effort `low`, reading `prompt_tokens`. Each sample is 90,000 characters of tool output from the traces, one per language, plus one of instructions, tool-call arguments and reasoning. The baseline for a one-character message is 41 tokens, subtracted before dividing.
+
+  | Content | Python | Java | Instructions, args, reasoning | Other | JavaScript | PHP | C++ | Go | C |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | Characters per token | 3.90 | 3.63 | 3.52 | 3.10 | 2.95 | 2.88 | 2.72 | 2.68 | 2.67 |
+
+  10 requests in all, all answered.
+- **Checked against our runs:**
+  - **Overhead:** with these ratios, Q1 and Q2 each imply a fixed overhead of about 9,200 tokens per request (9,318 and 9,173). The one-message connection check measured 9,844 with five more tools loaded, so the two agree.
+  - **Earlier thinking:** Q4's context at compaction predicts to about 39,000 tokens without earlier thinking and about 45,600 with it. Claude Code recorded 37,276, so earlier thinking is not resent, and Claude Code's own count is close to Purdue's.
+- **Thresholds, inferred from Q3 and Q4:**
+  - **Auto-compaction:** starts at about 36,500 tokens with the current settings. Q4 compacted at 37,276, and Q3's compaction requests averaged about 37,800.
+  - **Refusal point:** Claude Code refused Q3 with "Prompt is too long" at about 59,800 estimated tokens, after sending about 55,000 without trouble. 60,000 is used as the limit.
+- **Peak** is the context each paper run reached: 9,200 overhead + (instruction + tool-call args + text) / 3.52 + tool output / the language's ratio. **Minimum** is the instruction plus reading each masked file once, with a line-number prefix of 4 characters per line.
+- **Results:**
+
+  | | Peak ≤ 36.5k (no compaction needed) | 36.5k to 60k (fits the window, compacts at current settings) | Peak > 60k (needs working compaction) |
+  |---|---:|---:|---:|
+  | All 150 | 38 | 45 | 67 |
+  | Set 1 | 10 | 15 | 25 |
+  | Set 2 | 12 | 15 | 23 |
+  | Set 3 | 16 | 15 | 19 |
+
+  - Median peak 55,468; quartiles 36,405 and 94,460; maximum 467,288.
+  - Minimum: 142 of 150 tasks are under 36,500 and none are over 60,000 (median 13,638). So the masked files themselves nearly always fit, and exploration is what fills the window. Twelve traces lack some masked file contents, so their minimum is an underestimate.
+  - By language: C has 18 of 22 tasks over 60k and PHP 15 of 22. Java has 3 of 35 over 60k and 12 under 36.5k.
+  - The paper's Qwen3.8-Max passed both on 8 of 38 tasks under 36.5k, 9 of 45 in the middle band, and 17 of 67 over 60k.
+  - On the two test tasks:
+    - Small task: peak 35,926 over 15 tool calls. Our Q1 ended at about 23,800.
+    - Large task: peak 201,607 over 156 tool calls, against a minimum of 29,659.
+- **Caveats:**
+  - Qwen3.8-Max had a large window and no reason to economize, and qwen3.8:27b may explore more or less. On the small task it used fewer calls.
+  - A run that compacts successfully doesn't need its whole peak.
+  - The ratios come from one 90,000-character sample per language, and the thresholds are inferred from two runs.
+- Scripts: `context_estimate/traces_stats.py` and `context_estimate/estimate.py`, with the measured ratios in `context_estimate/ratios.json`.
 
 **Capacity measurements so far (reference solution only, so Claude Code and agent builds are not included).**
 - Memory: the three tasks peaked at 1.2 to 1.8 GB of used VM memory, out of 11.7 GiB.
@@ -424,10 +493,34 @@ Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages
 
 ## 9. Open items for the report
 
+**Plan for the next working session (the user's decision, 2026-11-11).** Nothing is to be changed or run before then, because the user is moving location. When work resumes:
+1. **Fix 1, make compaction work.**
+   - **First:** capture one of Claude Code's summary requests and its reply through the proxy, to confirm what fills the 16,384-token cap.
+   - **Then:** add a LiteLLM hook that recognizes summary requests and, for those only, sets effort `low` and allows the remaining room in the window as output. Normal turns stay as they are.
+2. **Fix 2, compact later.** Move the compaction point from about 36,500 tokens closer to the window, with `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` or the output cap. These settings exist in 2.1.316, but their effect is not tested.
+3. **Outage handling, for a study run over several days.** The rules:
+   - Detect when Purdue's service is down, and wait instead of starting trials that will fail.
+   - Keep every trial that finished normally, whatever its score.
+   - Mark trials that failed because of the service, so they can be rerun later without redoing the successful ones.
+   - Keep failed trials' files for the record instead of deleting them.
+4. Rerun Q1 to Q4 with the fixes. Then the user picks the effort level and the final report's effort sentence is corrected.
+5. Settle the agent time limit, using Harbor's `--agent-timeout-multiplier`.
+
+**What exists now for outages (checked 2026-11-11): nothing in our scripts.**
+- **Our scripts:** `claude_run.sh` runs one task as one job, with `--n-attempts 1`, no retries, no check that Purdue is up, and no batch runner for a set.
+- **What an outage does:** an outage during a trial makes Claude Code exit with an API error. Harbor then still runs the verifier and writes `reward 0`, as in Q4, which ended with `UnknownApiError` after Purdue's 400 "Model not found". The exception is recorded in `result.json`, but nothing separates these trials from real failures or reruns them.
+- **Harbor 0.25.0 has the building blocks:**
+  - `harbor run --max-retries N` with `--retry-include` and `--retry-exclude` retries a trial at once by exception type. That doesn't help with an outage lasting hours.
+  - `harbor jobs resume -p <job dir>` keeps every trial with a readable `result.json` and runs only the missing ones, such as trials cut off when the VM stopped.
+  - `--filter-error-type T` makes resume rerun trials whose exception type is `T`, but it deletes those trial folders (`shutil.rmtree`) first. They should be archived beforehand.
+- **Exception type alone can't tell an outage from a real failure.** Q3's context overflow ended as `NonZeroAgentExitCodeError`, which an API failure could also produce. The classification should also read Claude Code's final message, for example "API Error: 4xx/5xx" against "Prompt is too long", and the proxy log's status codes.
+
 Added 2026-11-11, after the switch to Qwen:
 - The user enters the Purdue key with `set_purdue_key.sh` inside the VM, then `check_api.sh` tests the connection with three one-line messages.
 - Decide the effort for Qwen runs: `low`, `medium` or `xhigh`. `xhigh` reaches Purdue unchanged (connection checks, section 7). The final report's Method says effort can't be set, and must be corrected to match the decision.
 - Test runs on the small and large tasks: check context compaction, tool-call reliability, time per run, and whether rate limiting returns `null`.
+- **Blocking, found in Q3 (2026-11-11):** auto-compaction fails on the large task. Each compaction request runs to the 16,384-token output cap, and after three failures the run overflows the 65,536-token window and scores 0. Q4 shows the same failure at `medium`, so changing the effort does not fix it. Any task that needs more than about 36,500 tokens of context is at risk. By the context-fit estimate (section 7), that is 112 of 150 tasks and 40 of Set 1's 50, of which 67 (25 in Set 1) exceed the window and need compaction to work. This must be diagnosed and fixed before the study.
+- **Agent time limit (found 2026-11-11):** all four cached tasks' `task.toml` files give the agent `timeout_sec = 3600` and the verifier 1,800. Harbor applies these unless told otherwise. In `catalog.json`, 32 of the paper's 150 Qwen3.8-Max function runs took over 60 minutes (median 33.4 min, maximum 176.1), and none records an exit reason. On the large task it took 114.3 minutes. So the paper apparently allowed more time, or `time_min` includes setup and grading. Check before the study. Measured Purdue latency per normal request: median 2 to 6 s, mean 4 to 25 s (Q1 to Q4). The first step is to capture one compaction request and its output, to see whether reasoning or summary text fills the cap.
 - Consider asking RCAC to confirm the volume: about 9,500 requests for Set 1, at Qwen3.8-Max's published mean of 47.3 calls per function task. RCAC calls GenAI Studio a pilot "not approved for systematic adversarial or jailbreak evaluation".
 - Not checked: whether Anthropic's terms say anything about using Claude Code with non-Anthropic models.
 
