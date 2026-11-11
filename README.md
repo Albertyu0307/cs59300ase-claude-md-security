@@ -1,8 +1,8 @@
 # Context-file instructions and the security of agent-written code
 
-Experiment files for a CS 59300 ASE course project at Purdue University. The study measures whether a short instruction in a context file (`CLAUDE.md`) changes the security of code written by Claude Code, using the function-level tasks of the [Last Secure Code Benchmark](https://github.com/alibaba/last-secure-code-benchmark).
+Experiment files for a CS 59300 ASE course project at Purdue University. The study measures whether a short instruction in a context file (`CLAUDE.md`) changes the security of code written by Claude Code running Qwen3.8-27B (`qwen3.8:27b`, hosted by Purdue RCAC's GenAI Studio), using the function-level tasks of the [Last Secure Code Benchmark](https://github.com/alibaba/last-secure-code-benchmark).
 
-The study has not been run yet. Only pipeline test runs have been done, and they are not study data.
+The study has not been run yet. Only pipeline test runs have been done, and they are not study data. The earlier test runs used Claude Opus 5.5, which the study no longer uses (decision of 2026-11-11, in `EXPERIMENT_LOG.md`).
 
 ## Where to look
 
@@ -16,6 +16,14 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `context_file_agent.py` | Harbor agent that writes `CLAUDE.md` before Claude Code starts |
 | `reminder.j2` | Harbor prompt template for the reminder-in-prompt condition |
 | `claude_run.sh`, `measure.sh`, `after_run.sh`, `report.py` | Scripts to run a task, sample memory use, and summarize a run |
+| `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format |
+| `set_purdue_key.sh`, `check_api.sh` | Save the GenAI Studio key without showing it, and check the connection with three one-line messages |
+
+## Setup in the VM
+
+Files go in `~/lscb`. Run `set_purdue_key.sh` once, then `proxy.sh` to start the proxy in a tmux session, and `check_api.sh` to test it. `~/lscb/.env` holds only the local proxy key (`LITELLM_MASTER_KEY`) and `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The Purdue key is in `~/lscb/purdue.env`, which only the proxy reads, so it never reaches Harbor or the agent containers. Neither file belongs in the repo.
+
+The agent container may reach only the proxy, at the VM's own address on port 4000. `claude_run.sh` looks the address up at each run.
 
 ## Regenerating the task sets
 
@@ -33,7 +41,8 @@ This used Python 3.12.3 and seed 20261101, which is set in the script. The outpu
 - Benchmark dataset: `last-secure-code-benchmark/last-secure-code-benchmark@v1.0`
 - Harbor 0.25.0
 - Claude Code 2.1.316
-- Model `claude-opus-5-5` at `xhigh` effort
+- Model `qwen3.8:27b` on Purdue RCAC GenAI Studio, 65,536-token deployed context
+- LiteLLM 1.106.6 (`litellm[proxy]`, in its own venv)
 
 ## Credit
 

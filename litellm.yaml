@@ -1,0 +1,23 @@
+# LiteLLM proxy config, started by proxy.sh. It accepts Claude Code's Anthropic-format requests
+# and forwards them to Purdue RCAC's GenAI Studio in OpenAI chat-completions format.
+model_list:
+  - model_name: qwen3.8:27b
+    litellm_params:
+      model: openai/qwen3.8:27b
+      api_base: https://genai.rcac.purdue.edu/api
+      api_key: os.environ/GENAI_API_KEY
+      rpm: 18          # Purdue allows 20 requests per minute per user
+      timeout: 600     # seconds per request, the same as Claude Code's default API timeout
+    model_info:
+      # LiteLLM doesn't know this model, so without these lines it lowers Claude Code's effort
+      # "xhigh" to "high", which Purdue rejects. The levels come from Purdue's own error message
+      # (2026-11-11): "Supported types are xhigh (default), medium, and low."
+      supports_reasoning: true
+      reasoning_effort_levels: [low, medium, xhigh]
+litellm_settings:
+  drop_params: true    # drop request settings that the OpenAI side does not support
+  # LiteLLM 1.106.6 sends Anthropic-format requests for openai/ models to the Responses API
+  # (/api/responses), which Purdue does not serve (HTTP 405). This sends them to /api/chat/completions.
+  use_chat_completions_url_for_anthropic_messages: true
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY

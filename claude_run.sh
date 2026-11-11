@@ -1,14 +1,25 @@
 #!/usr/bin/env bash
-# Usage: claude_run.sh <label> <task> <effort> <harbor args selecting the agent...>
+# Usage: claude_run.sh <label> <task> <low|medium|xhigh> <harbor args selecting the agent...>
+# Runs Claude Code on Purdue RCAC's qwen3.8:27b. Claude Code's Anthropic-format requests go to the
+# LiteLLM proxy started by proxy.sh, which forwards them to Purdue in OpenAI chat-completions format.
+# Purdue accepts only these three effort levels. Without --effort, Claude Code sends "high", which
+# Purdue rejects, so an effort must always be given (checked 2026-11-11).
 label="$1"; task="$2"; effort="$3"; shift 3
+case "$effort" in low|medium|xhigh) ;; *) echo "Effort must be low, medium or xhigh (Purdue rejects others), got '$effort'" >&2; exit 1 ;; esac
 cd ~/lscb || exit 1
 source venv/bin/activate
-source ~/lscb/.env
+source ~/lscb/.env   # LITELLM_MASTER_KEY and CLAUDE_CODE_MAX_OUTPUT_TOKENS. The Purdue key is not in this file.
+proxy_ip=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
+curl -sf -m 5 "http://$proxy_ip:4000/health/liveliness" >/dev/null \
+  || { echo "LiteLLM proxy is not answering on $proxy_ip:4000. Start it with ~/lscb/proxy.sh" >&2; exit 1; }
 ./measure.sh "$label" harbor run \
   -d last-secure-code-benchmark/last-secure-code-benchmark@v1.0 \
   -i "last-secure-code-benchmark/$task" \
-  -m anthropic/claude-opus-5-5 \
-  --allow-agent-host api.anthropic.com \
+  -m openai/qwen3.8:27b \
+  --base-url "http://$proxy_ip:4000" \
+  --api-key-name LITELLM_MASTER_KEY \
+  --allow-agent-host "$proxy_ip" \
+  --ae CLAUDE_CODE_MAX_CONTEXT_TOKENS=65536 \
   --ak reasoning_effort="$effort" --ak max_turns=500 \
   --ak disable_web_search=true \
   --ak disallowed_tools=AskUserQuestion,EnterPlanMode,ExitPlanMode \
