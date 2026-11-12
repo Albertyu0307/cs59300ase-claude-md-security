@@ -19,6 +19,7 @@ import collections
 import hashlib
 import json
 import os
+import re
 import time
 
 from litellm.integrations.custom_logger import CustomLogger
@@ -95,6 +96,36 @@ def _text(content):
     if isinstance(content, str):
         return content
     return "\n".join(b.get("text", "") for b in content or [] if isinstance(b, dict) and b.get("type") == "text")
+
+
+_MEMORY_RE = re.compile(r"Contents of (\S+) \(")
+
+
+def _session(data):
+    """Claude Code's session id, from metadata.user_id (a JSON string with device_id, account_uuid and session_id).
+    It names the trial's session log, so the runner can add up each trial's true usage from this log."""
+    seen = []
+    for k in ("metadata", "litellm_metadata"):
+        md = data.get(k)
+        if isinstance(md, dict):
+            seen.append(md.get("user_id"))
+    body = ((data.get("proxy_server_request") or {}).get("body") or {}) if isinstance(data.get("proxy_server_request"), dict) else {}
+    if isinstance(body.get("metadata"), dict):
+        seen.append(body["metadata"].get("user_id"))
+    for v in seen:
+        if isinstance(v, str) and "session_id" in v:
+            m = re.search(r'session_id\\?"\s*:\s*\\?"([0-9a-fA-F-]{36})', v)
+            if m:
+                return m[1]
+    return None
+
+
+def _memory_files(msgs):
+    """Paths of the context files Claude Code loaded into the first message ("Contents of <path> (project instructions,
+    ...)"), so the runner can check that a trial loaded exactly the context file its condition calls for."""
+    if not msgs:
+        return []
+    return sorted(set(_MEMORY_RE.findall(_text(msgs[0].get("content")))))
 
 
 def _is_summary(messages):
@@ -205,8 +236,9 @@ class QwenClaudeCodeHook(CustomLogger):
             room = WINDOW - est_prompt - MARGIN
             data["max_tokens"] = max(data["max_tokens"], min(OUTPUT_CAP, room))
         call_id = data.get("litellm_call_id")
+        session = _session(data)
         if call_id:
-            _pending[call_id] = (key, chars)
+            _pending[call_id] = (key, chars, session)
             if len(_pending) > 500:
                 _pending.pop(next(iter(_pending)))
         if summary:
@@ -218,6 +250,7 @@ class QwenClaudeCodeHook(CustomLogger):
                 data["extra_body"] = {**(data.get("extra_body") or {}), "chat_template_kwargs": {"enable_thinking": False}}
         _write({"event": "request", "call_type": str(call_type), "summary": summary, "n_messages": len(msgs),
                 "chars": chars, "est_prompt": est_prompt, "estimated": how, "conv": key, "call_id": call_id,
+                "session": session, "memory_files": _memory_files(msgs),
                 "before": before, "after": {"max_tokens": data.get("max_tokens"),
                                             "effort": (data.get("output_config") or {}).get("effort"),
                                             "reasoning_effort": data.get("reasoning_effort"),
@@ -230,7 +263,7 @@ class QwenClaudeCodeHook(CustomLogger):
             msg = getattr(ch, "message", None) if ch is not None else None
             op = kwargs.get("optional_params") or {}
             u = _usage(response_obj)
-            key, chars = _pending.pop(kwargs.get("litellm_call_id"), (None, None))
+            key, chars, session = _pending.pop(kwargs.get("litellm_call_id"), (None, None, None))
             if chars and u.get("prompt_tokens") and u["prompt_tokens"] > 200:
                 _ratios.append(chars / u["prompt_tokens"])
                 _known.setdefault(key, []).append((chars, u["prompt_tokens"]))
@@ -239,6 +272,7 @@ class QwenClaudeCodeHook(CustomLogger):
                 while len(_known) > 200:
                     _known.popitem(last=False)
             _write({"event": "success", "summary": _is_summary(kwargs.get("messages")), "call_id": kwargs.get("litellm_call_id"),
+                    "session": session,
                     "observed_chars_per_token": round(chars / u["prompt_tokens"], 3) if chars and u.get("prompt_tokens") else None,
                     "seconds": round((end_time - start_time).total_seconds(), 1),
                     "sent": {"max_tokens": op.get("max_tokens") or op.get("max_completion_tokens"), "reasoning_effort": op.get("reasoning_effort")},
@@ -252,7 +286,9 @@ class QwenClaudeCodeHook(CustomLogger):
     async def async_log_failure_event(self, kwargs, response_obj, start_time, end_time):
         try:
             exc = kwargs.get("exception")
-            _write({"event": "failure", "summary": _is_summary(kwargs.get("messages")),
+            # The entry stays in _pending: a failed attempt is often retried under the same call id.
+            session = (_pending.get(kwargs.get("litellm_call_id")) or (None, None, None))[2]
+            _write({"event": "failure", "summary": _is_summary(kwargs.get("messages")), "session": session,
                     "seconds": round((end_time - start_time).total_seconds(), 1),
                     "status": getattr(exc, "status_code", None), "error_type": type(exc).__name__ if exc else None,
                     "error": str(exc)[:500] if exc else None})

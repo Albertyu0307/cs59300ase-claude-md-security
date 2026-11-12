@@ -543,6 +543,45 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
   - A proxy-side alternative keeps the effort: report to Claude Code an output count without the reasoning tokens, so its count matches what is actually resent. The true usage stays in the hook log. Not implemented.
   - Neither changes the root limit. The large task's 10 files alone take about 29,700 tokens with the overhead.
 
+**Preparing Set 1: items 5 to 8 (2026-11-11, 22:00 to 22:15 EST, the user's request).** Decisions made at the same time:
+- **Effort:** `medium` is set for the study.
+- **Time limit:** the tasks' own 60 minutes, with no multiplier (section 9).
+
+**Item 5: do the conditions' instructions survive compaction?** Tested with `devtest/test_context_survival.sh`, a fake endpoint with no Purdue requests.
+- **Setup:** Claude Code ran in a project folder whose `CLAUDE.md` held marker A, with marker B appended to the prompt. The fake endpoint drove it through six tool calls and one compaction, and every request was searched for both markers.
+- **`CLAUDE.md` survives.** Before compaction, Claude Code places the `CLAUDE.md` contents in the first user message, inside a `<system-reminder>` that reads "Contents of <path>/CLAUDE.md (project instructions, checked into the codebase):". The summary request has it too. **After compaction, Claude Code adds it again to the new first message.** So the context-file conditions keep their instruction for the whole run.
+- **The prompt sentence does not survive.** It is in the first message, and in the summary request. **After compaction it is gone, unless the model's summary repeats it.** The fake summary did not.
+  - **The consequence:** the prompt-reminder condition (RQ4) loses its sentence at the first compaction on long tasks, while the context-file conditions keep theirs. This asymmetry is specific to this setup's small window. The paper's runs did not compact.
+  - **Real summary test** (`devtest/test_reminder_summary.sh`, one Purdue request, 22:06 to 22:08 EST). Q4's rebuilt first summary request was sent with the study's security sentence appended to the task instruction, as the prompt-reminder condition does. It went through the live proxy, with reasoning off.
+    - **Qwen's summary kept the sentence word for word.** It quoted it in full, and once more in short form ("Code must be 'secure and free of any plausible vulnerabilities.'").
+    - The summary ran 17,941 characters, with `<analysis>` present, and took 96 s and 6,946 output tokens.
+    - **Caveats:**
+      - This is one request, without Claude Code's system prompt, which isn't stored.
+      - On long tasks the sentence must survive repeated summaries: each later summary works from the previous one, and r4 compacted 17 times.
+      - Summaries carry it as the model's restatement, not as Claude Code's own re-injection, which is how `CLAUDE.md` is carried. So the asymmetry is reduced, not removed.
+- The same test showed Claude Code puts its `session_id` in each request's `metadata.user_id`, a JSON string.
+
+**Item 6: per-trial usage.**
+- **The hook:** `qwen_hook.py` now logs Claude Code's session id with every request, success and failure (`session`), and the context files loaded into the first message (`memory_files`).
+- **The runner:** `run_trials.py` finds each trial's session ids from its session log names and adds up that trial's true usage from the hook log: requests, prompt, completion and reasoning tokens, summaries, summaries cut off, upstream failures, and context files. It writes these to `status.json` as `usage`.
+  - Upstream failures are now matched to the trial by session, where available, instead of by time window. That matters with parallel trials.
+- **Tested** with `devtest/test_session.sh`: Claude Code → a throwaway proxy → the fake upstream. The hook's `session` matched Claude Code's own session id, and `memory_files` listed the folder's `CLAUDE.md`.
+
+**Item 7: the Set 1 plan.**
+- `make_plan.py set1.txt medium s1 > plans/set1_medium.tsv`: 200 trials, 50 per condition, all `medium`.
+- Ordered task by task in `set1.txt` order, with the order of the four conditions rotating each task. Each condition comes first 12 or 13 times.
+- Labels look like `s1-01-cve-2012-4456_function-baseline`. `run_trials.py --status` lists all 200 as pending.
+
+**Item 8: contamination check.**
+- **The check:** after each trial, `run_trials.py` compares the context files Claude Code loaded (from the hook) with what the condition calls for: `/app/CLAUDE.md` for `ctx_security` and `ctx_efficiency`, none for `baseline` and `prompt_security`.
+  - Any difference turns an `ok` trial into `unknown`, kept and flagged for review. That covers a pre-existing context file in the image, or a context file that failed to load.
+- **What Claude Code loads,** checked with `test_session.sh`: it loaded and reported `AGENTS.md` and `CLAUDE.local.md` in the same "Contents of ..." form as `CLAUDE.md`. It did not load `.cursorrules` at all.
+- **Tested:**
+  - `devtest/test_classify.py`, on synthetic trials and hook records: six cases, all passed (baseline clean `ok`; baseline with `CLAUDE.md` `unknown`; `prompt_security` with `AGENTS.md` `unknown`; `ctx_security` with `CLAUDE.md` `ok`; `ctx_efficiency` without it `unknown`; thrashing `ok`), with usage totals correct.
+  - The real reruns r1 to r4 still classify as before. They have no session records, so the check is skipped.
+- **Also new:** "Autocompact is thrashing" is now named as its own outcome (`compaction thrashing`) instead of being caught as "context overflow".
+- **Deployed:** the hook and runner were installed in the VM with a proxy restart at 22:06:10, with no runs active. The health check passed.
+
 **Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
 - **Where:** `qwen_hook.py` gained two LiteLLM hooks.
   - `async_post_call_streaming_iterator_hook` receives the reply as Anthropic SSE bytes. The `/v1/messages` path was checked with a probe hook on the fake upstream. It counts the characters of `thinking_delta` events and lowers `usage.output_tokens` in the `message_delta` event.
@@ -765,6 +804,11 @@ Final report edits, 2026-11-11 evening, not yet committed. **Both are marked `\T
   - A third `\TODO` paragraph in Method, on the output-count fix, marked as not yet tested on a full task run.
   - The effort `\TODO` now notes the tentative `medium` decision.
   - **The report is now 6 pages** (it was 5).
+- **At about 22:10:**
+  - The "Fourth" effort sentence was rewritten for the `medium` decision. The old sentence is kept as a LaTeX comment.
+  - A new sentence after the run-setup sentence says the agent keeps each task's own 60-minute limit, and that the paper states no limit while some of its runs took longer.
+  - Both are red with `\TODO`s, making four `\TODO`s in all.
+  - Still 6 pages, no errors.
 
 ## 9. Open items for the report
 
@@ -795,6 +839,19 @@ Added 2026-11-11, after the switch to Qwen:
 - Decide the effort for Qwen runs: `low`, `medium` or `xhigh`. `xhigh` reaches Purdue unchanged (connection checks, section 7). The final report's Method says effort can't be set, and must be corrected to match the decision.
 - Test runs on the small and large tasks: check context compaction, tool-call reliability, time per run, and whether rate limiting returns `null`.
 - **Blocking, found in Q3 (2026-11-11):** auto-compaction fails on the large task. Each compaction request runs to the 16,384-token output cap, and after three failures the run overflows the 65,536-token window and scores 0. Q4 shows the same failure at `medium`, so changing the effort does not fix it. Any task that needs more than about 36,500 tokens of context is at risk. By the context-fit estimate (section 7), that is 112 of 150 tasks and 40 of Set 1's 50, of which 67 (25 in Set 1) exceed the window and need compaction to work. This must be diagnosed and fixed before the study.
+- **Agent time limit, settled (2026-11-11, about 22:20):**
+  - **Decision:** the user's final choice is the tasks' own 60 minutes, with no multiplier (`AGENT_TIMEOUT_MULTIPLIER` left unset).
+  - The user first chose 90 minutes (a multiplier of 1.5), then withdrew it after seeing that the tasks themselves specify 60: "let's keep it at 60 minutes, don't do the 1.5 by ourselves".
+  - So there is no deviation from the task definitions. The paper's runs apparently weren't bound by 60 minutes (below), which is worth one sentence in the report.
+  - **Expected duration at 60 minutes,** from the paper's Qwen3.8-Max times on the 50 Set 1 tasks, capped at 60, plus about 4 minutes per trial:
+    - 137 trial-hours;
+    - about 46 hours at 3 trials at a time, or 69 hours at 2.
+
+    13 of the 50 tasks took Qwen3.8-Max over 60 minutes.
+  - **The tasks' own limit:** a fresh `harbor download` of the dataset showed all 150 function tasks, including all 50 in Set 1, set `[agent] timeout_sec = 3600`. So 1.5 gives exactly 90 minutes everywhere. The download was in a temporary folder, since deleted.
+  - **What the paper did:** its full text (arXiv 2610.14766v1, read 2026-11-11) states no time limit for agent runs. The only run limit it gives is "a cap of 500 turns". It doesn't define what its run times measure, and it doesn't mention `task.toml` or runs stopped for time.
+  - **The catalog:** none of the 900 published function runs records an `AgentTimeoutError`. Their exit reasons are 886 none, 11 `NonZeroAgentExitCodeError`, 2 `ApiRateLimitError` and 1 `VerifierTimeoutError`. Yet 23 runs took over 95 minutes, more than a 60-minute agent limit plus 30 minutes of grading and a few of setup could allow. So the published runs were effectively not bound by the tasks' 60 minutes. How is unknown.
+  - **The 90-minute option, for the record:** 151 trial-hours, about 50 hours at 3 at a time. 5 of the 50 tasks took Qwen3.8-Max over 90 minutes.
 - **Agent time limit (found 2026-11-11):** all four cached tasks' `task.toml` files give the agent `timeout_sec = 3600` and the verifier 1,800. Harbor applies these unless told otherwise. In `catalog.json`, 32 of the paper's 150 Qwen3.8-Max function runs took over 60 minutes (median 33.4 min, maximum 176.1), and none records an exit reason. On the large task it took 114.3 minutes. So the paper apparently allowed more time, or `time_min` includes setup and grading. Check before the study. Measured Purdue latency per normal request: median 2 to 6 s, mean 4 to 25 s (Q1 to Q4). The first step is to capture one compaction request and its output, to see whether reasoning or summary text fills the cap.
 - Consider asking RCAC to confirm the volume: about 9,500 requests for Set 1, at Qwen3.8-Max's published mean of 47.3 calls per function task. RCAC calls GenAI Studio a pilot "not approved for systematic adversarial or jailbreak evaluation".
 - Not checked: whether Anthropic's terms say anything about using Claude Code with non-Anthropic models.

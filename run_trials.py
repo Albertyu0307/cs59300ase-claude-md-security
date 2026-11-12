@@ -9,10 +9,12 @@ Conditions: baseline, ctx_security, ctx_efficiency, prompt_security (section 4 o
 
 Each trial is one Harbor job in <jobs-root>/<label>/, run through claude_run.sh. Safe to stop and restart at any
 time; on restart it skips finished trials and reruns the rest. After each trial it writes <jobs-root>/<label>/status.json:
-  ok       the trial finished normally, including a zero score, an agent timeout or a context overflow. Kept.
+  ok       the trial finished normally, including a zero score, an agent timeout, a context overflow or Claude
+           Code stopping on compaction thrashing. Kept, with its true token usage from the proxy hook log.
   infra    Purdue, the proxy, the internet or the setup failed. The folder is moved to <jobs-root>/_failed/ and
            the trial is queued again, after the service is back.
-  unknown  an exception that fits neither. Kept, and listed for review; --rerun-unknown treats these as infra.
+  unknown  an exception that fits neither, or a trial that loaded other context files than its condition calls
+           for (contamination, or a missing CLAUDE.md). Kept and listed for review; --rerun-unknown reruns them.
 Before each trial it checks the proxy, Purdue (one tiny request through the proxy) and Docker. While any is down
 it waits, with growing pauses, and records the outage. After each trial it clears Docker's build cache if the disk
 is over 75% full. Every event goes to <jobs-root>/ledger.jsonl.
@@ -120,32 +122,88 @@ def parse_time(s):
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
 
-def hook_failures(t0, t1):
-    """Proxy-hook failure records between t0 and t1 (aware datetimes)."""
-    out, path = [], HOME / "proxy-logs" / "hook.jsonl"
-    if not path.exists() or not t0:
-        return out
-    t1 = t1 or now()
+# Context files each condition should load (the agent's working folder is /app); anything else is contamination.
+EXPECTED_CONTEXT_FILES = {"baseline": [], "prompt_security": [], "ctx_security": ["/app/CLAUDE.md"],
+                          "ctx_efficiency": ["/app/CLAUDE.md"]}
+
+
+def hook_records(sessions):
+    """The proxy hook's records for these Claude Code session ids (the trial's own requests)."""
+    path = HOME / "proxy-logs" / "hook.jsonl"
+    if not path.exists() or not sessions:
+        return []
+    out = []
     for line in open(path):
+        if '"session"' not in line:
+            continue
         try:
             r = json.loads(line)
         except ValueError:
             continue
-        if r.get("event") != "failure":
-            continue
+        if r.get("session") in sessions:
+            out.append(r)
+    return out
+
+
+def true_usage(recs):
+    """The trial's usage as Purdue reported it. Claude Code's own record undercounts output, because the proxy reports
+    output to it without the reasoning (qwen_hook.py)."""
+    ok = [r for r in recs if r.get("event") == "success"]
+    u = lambda r, k: ((r.get("usage") or {}).get(k) or 0)
+    return {"requests": len(ok), "prompt_tokens": sum(u(r, "prompt_tokens") for r in ok),
+            "completion_tokens": sum(u(r, "completion_tokens") for r in ok),
+            "reasoning_tokens": sum(u(r, "reasoning_tokens") for r in ok),
+            "summaries": sum(1 for r in ok if r.get("summary")),
+            "summaries_cut_off": sum(1 for r in ok if r.get("summary") and r.get("finish_reason") == "length"),
+            "upstream_failures": sum(1 for r in recs if r.get("event") == "failure"),
+            "context_files": sorted({p for r in recs if r.get("event") == "request" for p in r.get("memory_files") or []})}
+
+
+def hook_failures(t0, t1, recs=None):
+    """Proxy-hook failure records: the trial's own (recs, matched by session) when available, otherwise every
+    failure between t0 and t1 (aware datetimes), which with parallel trials may include other trials' failures."""
+    out, path = [], HOME / "proxy-logs" / "hook.jsonl"
+    if recs:
+        lines = [r for r in recs if r.get("event") == "failure"]
+    elif path.exists() and t0:
+        lines = []
+        for line in open(path):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("event") == "failure":
+                lines.append(r)
+    else:
+        return out
+    t1 = t1 or now()
+    for r in lines:
         t = dt.datetime.strptime(r["t"], "%Y-%m-%dT%H:%M:%S%z")
-        if t0 <= t <= t1 + dt.timedelta(seconds=5):
+        if recs or (t0 <= t <= t1 + dt.timedelta(seconds=5)):
             out.append({"at": t, **{k: r.get(k) for k in ("t", "status", "error_type", "error")}})
     return out
 
 
-def classify(job_dir):
+def classify(job_dir, condition=None):
     """Returns (status, details) for a finished harbor job folder."""
     results = sorted(job_dir.glob("*/*/result.json"))
     if not results:
         return "infra", {"why": "no trial result.json (interrupted, or failed before the trial started)"}
+    status, d = _classify(job_dir, results)
+    if status == "ok" and condition in EXPECTED_CONTEXT_FILES and d.get("usage", {}).get("requests"):
+        loaded, expected = d["usage"]["context_files"], EXPECTED_CONTEXT_FILES[condition]
+        if loaded != expected:
+            status, d = "unknown", d | {"why": f"context files loaded {loaded}, expected {expected}: possible "
+                                               "contamination or a missing context file; review by hand",
+                                        "outcome": d.get("why")}
+    return status, d
+
+
+def _classify(job_dir, results):
     r = json.loads(results[-1].read_text())
     trial_dir = results[-1].parent
+    sessions = {p.stem for p in (trial_dir / "agent" / "sessions" / "projects").glob("*/*.jsonl")}
+    recs = hook_records(sessions)
     exc = (r.get("exception_info") or {}).get("exception_type")
     rewards = (r.get("verifier_result") or {}).get("rewards")
     ae = r.get("agent_execution") or {}
@@ -162,14 +220,16 @@ def classify(job_dir):
                 continue
             if rec.get("type") == "result":
                 final = (rec.get("result") or "")[:300]
-    fails = hook_failures(t0, t1)
+    fails = hook_failures(t0, t1, recs)
     d = {"exception": exc, "rewards": rewards, "final": final, "hook_failures": len(fails),
          "last_failures": [{k: v for k, v in f.items() if k != "at"} for f in fails[-3:]],
-         "trial": str(trial_dir.relative_to(job_dir))}
+         "trial": str(trial_dir.relative_to(job_dir)), "sessions": sorted(sessions), "usage": true_usage(recs)}
     if exc is None:
         return "ok", d
     if exc in GENUINE_EXC:
         return "ok", d | {"why": "agent time limit"}
+    if final and "Autocompact is thrashing" in final:
+        return "ok", d | {"why": "compaction thrashing (Claude Code stopped)"}
     if final and GENUINE_FINAL.search(final):
         return "ok", d | {"why": "context overflow"}
     if t0 is None:
@@ -213,7 +273,7 @@ def run_trial(root, args, trial):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open(out_path, "w") as out:
         rc = subprocess.run(cmd, cwd=HOME, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
-    status, d = classify(job_dir) if job_dir.exists() else ("infra", {"why": f"claude_run.sh exited {rc} without a job folder"})
+    status, d = classify(job_dir, cond) if job_dir.exists() else ("infra", {"why": f"claude_run.sh exited {rc} without a job folder"})
     if status == "unknown" and args.rerun_unknown:
         status = "infra"
     rec = {"label": label, "task": task, "effort": effort, "condition": cond, "attempt": attempt, "status": status,

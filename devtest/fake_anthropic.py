@@ -7,6 +7,8 @@ import json, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port, log_path, reported = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
+import os
+MARKERS = [m for m in os.environ.get("FAKE_MARKERS", "").split("|") if m]   # sentences to locate in each request
 TURNS = int(sys.argv[4]) if len(sys.argv) > 4 else 6   # tool calls before the final answer; the last reports <reported>
 lock = threading.Lock()
 state = {"normal": 0}
@@ -66,7 +68,11 @@ class H(BaseHTTPRequestHandler):
                    "tool_names": [t.get("name") for t in body.get("tools") or []],
                    "n_messages": len(msgs), "system_len": len(sys_text), "system_start": sys_text[:300],
                    "last_role": msgs[-1].get("role") if msgs else None,
-                   "last_text": text_of(msgs[-1].get("content"))[:60000] if msgs else None}
+                   "last_text": text_of(msgs[-1].get("content"))[:60000] if msgs else None,
+                   "metadata": body.get("metadata"),
+                   "markers": {m: {"system": m in sys_text,
+                                   "messages": [i for i, mm in enumerate(msgs) if m in json.dumps(mm)]} for m in MARKERS},
+                   "first_message_start": json.dumps(msgs[0])[:400] if msgs else None}
             with open(log_path, "a") as f:
                 f.write(json.dumps(rec) + "\n")
         if comp:

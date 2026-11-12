@@ -18,7 +18,8 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `claude_run.sh`, `measure.sh`, `after_run.sh`, `report.py` | Scripts to run a task, sample memory use, and summarize a run |
 | `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format, and retries brief Purdue failures |
 | `qwen_hook.py` | Proxy hook: restores reply room under Claude Code's lowered output cap, lowers the effort of summary (compaction) requests only, and logs each request without its text |
-| `run_trials.py`, `plans/` | Runs a plan of trials over hours or days: waits out outages, keeps finished trials, archives and reruns trials that failed because of the service |
+| `run_trials.py`, `plans/` | Runs a plan of trials over hours or days: waits out outages, keeps finished trials, archives and reruns trials that failed because of the service, records each trial's true token usage, and flags trials that loaded the wrong context files |
+| `make_plan.py` | Writes the plan for a task set: every task under all four conditions (`plans/set1_medium.tsv` for Set 1) |
 | `set_purdue_key.sh`, `check_api.sh` | Save the GenAI Studio key without showing it, and check the connection with three one-line messages |
 | `context_estimate/` | Estimate of how many tasks fit in the 65,536-token window, from the paper's traces |
 | `devtest/` | Tests that need no Purdue requests: fake endpoints for Claude Code's compaction behaviour and for the proxy hook and retries |
@@ -34,11 +35,11 @@ The agent container may reach only the proxy, at the VM's own address on port 40
 ```bash
 cd ~/lscb
 tmux new -s runner                       # so the run survives a closed terminal
-AGENT_TIMEOUT_MULTIPLIER=3 python3 run_trials.py plans/qwen_effort_rerun.tsv --jobs-root jobs/test-fixes --parallel 2
-python3 run_trials.py plans/qwen_effort_rerun.tsv --jobs-root jobs/test-fixes --status
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --status
 ```
 
-A plan has one trial per line: label, task, effort (`low`, `medium` or `xhigh`) and condition (`baseline`, `ctx_security`, `ctx_efficiency` or `prompt_security`), separated by tabs. Stop the runner at any time and start it again with the same command: finished trials are kept, and interrupted or service-failed ones are archived under `_failed/` and run again. Events are in `<jobs-root>/ledger.jsonl`.
+The study uses each task's own agent time limit of 60 minutes, so leave `AGENT_TIMEOUT_MULTIPLIER` unset. It was set to 3 only for the effort test reruns. A plan has one trial per line: label, task, effort (`low`, `medium` or `xhigh`) and condition (`baseline`, `ctx_security`, `ctx_efficiency` or `prompt_security`), separated by tabs. Stop the runner at any time and start it again with the same command: finished trials are kept, and interrupted or service-failed ones are archived under `_failed/` and run again. Events are in `<jobs-root>/ledger.jsonl`.
 
 ## Regenerating the task sets
 
