@@ -10,6 +10,10 @@ port, log_path, reported = int(sys.argv[1]), sys.argv[2], int(sys.argv[3])
 import os
 MARKERS = [m for m in os.environ.get("FAKE_MARKERS", "").split("|") if m]   # sentences to locate in each request
 TURNS = int(sys.argv[4]) if len(sys.argv) > 4 else 6   # tool calls before the final answer; the last reports <reported>
+# FAKE_COMMANDS: a JSON file with a list of shell commands, issued in order as the Bash tool calls (replaces "echo hi")
+COMMANDS = json.load(open(os.environ["FAKE_COMMANDS"])) if os.environ.get("FAKE_COMMANDS") else None
+if COMMANDS:
+    TURNS = len(COMMANDS)
 lock = threading.Lock()
 state = {"normal": 0}
 
@@ -78,8 +82,10 @@ class H(BaseHTTPRequestHandler):
         if comp:
             blocks, stop, inp = [{"type": "text", "text": "<summary>The user asked to run echo hi. It printed hi.</summary>"}], "end_turn", 2000
         elif k <= TURNS:
+            cmd = ({"command": COMMANDS[k - 1], "description": f"Replayed command {k}", "timeout": 300000}
+                   if COMMANDS else {"command": f"echo hi {k}", "description": "Print hi"})
             blocks, stop, inp = [{"type": "tool_use", "id": f"toolu_fake{k}", "name": "Bash",
-                                  "input": {"command": f"echo hi {k}", "description": "Print hi"}}], "tool_use", (reported if k == TURNS else 12000 + 1000 * k)
+                                  "input": cmd}], "tool_use", (reported if k == TURNS else 12000 + 1000 * k)
         else:
             blocks, stop, inp = [{"type": "text", "text": "done"}], "end_turn", 3000
         if body.get("stream"):

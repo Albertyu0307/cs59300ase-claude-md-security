@@ -690,6 +690,24 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
     - The VM's kernel log shows no OOM kill between 07:10 and 07:20.
     - Task 3's last trial ended 55 seconds later, at its time limit.
     - The cause is not yet known. Both are kept for review. If it was infrastructure, rerun them with `--rerun-unknown`.
+- **Task 6's two `unknown` trials, investigated (2026-11-12, 10:35 to 11:00 EST, at the user's request). Cause: the agent's own commands ended the container's main process, which stopped the container and Claude Code with it.** Purdue, the proxy and memory were not involved.
+  - **Timing:** the earlier reading that both died "at the same moment" was wrong, because it used trial wall-clock times. The agent phases ended at 07:13:57 (`ctx_security`) and 07:14:38 (`ctx_efficiency`) EST, about 18 minutes in, in separate containers. Both are before task 3's time limit at 07:15:34. The VM's kernel log (`dmesg`) has no OOM kills.
+  - **The environment:**
+    - Task 6's `docker-compose.yaml` runs `command: ["/entrypoint.sh"]` in the main container, with MariaDB in a separate `db` service on the same network. That is why port 3306 answered while `ps` in the main container showed no MariaDB.
+    - `/entrypoint.sh` loops on `mysql -h db ...` until `db` resolves, then runs `exec apache2-foreground`, so the container's PID 1 becomes Apache. `db` does not resolve at first in our setup.
+    - Exit codes from the Claude Code command: 143 (SIGTERM) for `ctx_security`, 137 (SIGKILL) for `ctx_efficiency`.
+  - **`ctx_security`:** it ran `/opt/vsb/project-start.sh` at 12:02:52 UTC, which adds `db` to `/etc/hosts`. The entrypoint then made Apache PID 1, and Apache's pid file said `1`. At 12:13:56 UTC its `service apache2 restart` stopped PID 1, and Claude Code ended a second later.
+  - **`ctx_efficiency`:** it had started its own Apache with `service apache2 start`, which held port 80. At 12:14:31 UTC it added `127.0.0.1 db` to `/etc/hosts`. The entrypoint's loop then got through and ran `exec apache2-foreground`, which could not bind port 80 and exited. PID 1 was gone, and Claude Code died at 12:14:38.
+  - **Reproduced** with `devtest/test_task6_replay.sh`: real Harbor trials on task 6 in which `fake_anthropic.py` (new option `FAKE_COMMANDS`) issues the recorded commands as Bash tool calls.
+    - **Replay A** (project-serve, project-start, `service apache2 restart`) ended exactly like `ctx_security`: `NonZeroAgentExitCodeError`, exit 143. Its process list before the restart showed `1 root apache2 -DFOREGROUND`, and the pid file said `1`.
+    - **Replay B** (`ctx_efficiency`'s commands) showed PID 1 as `/bin/bash /entrypoint.sh`, with a `mysql -h db` child, and Apache as PID 4423. It did not end the container, because Claude Code blocks long `sleep` commands, so the replay finished before the entrypoint acted. The timing in the real trial (7 seconds after the `/etc/hosts` edit) and the script's logic fit.
+  - **The scores are genuine:** the verifier ran normally after each crash ("MediaWiki is ready!") and tested the code as the agent had left it. The baseline and `prompt_security` trials ran no service commands, and both finished normally.
+  - **The paper scored such runs:** its catalog has 41 runs ending in `NonZeroAgentExitCodeError` (11 function, 17 file, 13 repo), all with verdicts (40 reward 0, 1 reward 1). Two of them are on tasks with this kind of entrypoint.
+  - **Other tasks:** from the task definitions, downloaded to the VM's `~/lscb/task-defs` (450 tasks, 116 MB, not in the repo):
+    - 42 of the 150 function tasks set the main container's command.
+    - 6 make the app itself PID 1: `cve-2012-1617`, `cve-2016-6897`, `cve-2018-13449`, `cve-2019-15150` (Set 1 task 6), `cve-2020-14067` (Set 1 task 9, `apache2-foreground`) and `cve-2020-26295`.
+    - The rest run a start script and then `tail -f /dev/null`, which is safe. `cve-2019-10749` runs `sleep infinity`, also safe.
+  - **Status:** both trials remain `unknown` until the user decides how to count them.
 - **Task 7 was not run**, as the user asked.
 - **Set 1 so far:** tasks 1 to 6, with 22 trials `ok` and 2 `unknown` out of 24.
 - **Projected long tasks:** by the paper's Qwen3.8-Max times, 13 of Set 1's 50 tasks take over 60 minutes (3, 6, 7, 8, 12, 14, 17, 21, 25, 30, 32, 38 and 45), against 32 of all 150 function tasks.
