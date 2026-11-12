@@ -167,6 +167,25 @@ Changes to this list from 2026-11-11, when Opus was replaced by Qwen (section 6)
   - Proxy checks: it started and answered `/health/liveliness`, and `/v1/models` with the local key listed `qwen3.8:27b`. Without a key it returned HTTP 500, and with a wrong key HTTP 400 "No connected db". Both were refused before any request was forwarded.
 - **Final report:** created `Final Project Report/` in the Overleaf repo as a copy of the midpoint report's tracked files. Edits are described in section 8.
 
+Design choice, 2026-11-11 evening (the user asked for it to be recorded as a design choice and written into the report):
+- **Claude Code's summary (compaction) requests are answered with reasoning off.** The proxy hook sets `chat_template_kwargs: {"enable_thinking": false}` on summary requests only, and every other request keeps the run's reasoning effort. `PROXY_SUMMARY_THINKING=on` would instead use `low` effort with reasoning.
+- **Why:**
+  - At the run's settings the model spent the whole output cap on reasoning and wrote no summary, so every compaction in Q3 and Q4 failed.
+  - On the replayed request, reasoning off took 5,655 tokens and 84 s, against 9,803 tokens and 150 s for `low` effort.
+  - In the live reruns, summaries without reasoning needed 7,100 to 11,800 tokens, sometimes close to the room left. `low` effort would have made at least two of the first 11 fail (section 7).
+- **The companion setting:** Claude Code's output cap is lowered to 8,192, so it compacts at about 44,300 instead of 36,200 tokens, and the proxy restores reply room up to the window.
+- **Status:** written into the Final report's Method section in red, marked `\TODO` for the user's review (section 8).
+
+Decisions, 2026-11-11 about 21:45 EST (the user's):
+- **Effort: tentatively `medium` for the study,** unless evidence shows `xhigh` works on large tasks.
+  - The effort tests couldn't separate the two on quality: both passed the small task, and both failed the large one for window reasons.
+  - `medium` was faster on the small task.
+  - The report's effort sentence stays marked `\TODO` until this is settled.
+- **Design choice, the output-count fix:** the proxy reports each reply's output tokens to Claude Code without a cautious estimate of its reasoning tokens, so that Claude Code's context count, which decides compaction and the thrashing guard, matches what is actually resent.
+  - Implemented and tested on the fake upstream (section 7), and deployed in the running proxy at 21:49.
+  - Written into the report under a `\TODO`.
+- **No large-task run now.** The user stopped the validation runs (r5 `medium`, r6 `xhigh`) about 27 s after they started, during setup and before any model request. The count fix is therefore not yet tested on a real task run.
+
 ## 7. Runs
 
 Nothing here is study data yet. All runs below are pipeline tests.
@@ -382,6 +401,246 @@ Q4 notes (2026-11-11, 16:22 to 17:03 EST). **Failed: no file edited, then the ru
   - The ratios come from one 90,000-character sample per language, and the thresholds are inferred from two runs.
 - Scripts: `context_estimate/traces_stats.py` and `context_estimate/estimate.py`, with the measured ratios in `context_estimate/ratios.json`.
 
+**Restart after the move (2026-11-11, 18:43 EST).** The laptop reached Purdue (HTTP 401 without a key) and GitHub. The VM started with the same IP, 10.97.0.86, with no leftover containers and 44 GB of 242 GB used. The proxy started. `check_api.sh` passed all steps:
+- The model list showed 33 models, with `qwen3.8:27b` listed.
+- A direct request was answered "OK".
+- The proxy request was answered "OK".
+- Claude Code used 9,844 input tokens, as before.
+
+Both repos were already up to date. Then the user asked for plan items 1 to 3 (section 9) to be implemented, followed by the plan.
+
+**How Claude Code decides when to compact, measured (2026-11-11 evening).**
+- **Method:** `devtest/fake_anthropic.py`, a local fake Anthropic endpoint in the VM, answers Claude Code 2.1.316 with six Bash tool calls and reports a chosen context size on the last one. `devtest/probe.sh` runs Claude Code against it with given settings and reports whether a summary request followed. No Purdue requests are used.
+- **Default output cap (16,384):** Claude Code compacts at 36,500 but not at 35,500.
+- **Output cap 8,192:** it compacts at 44,700 but not at 44,000.
+- Both fit **compaction point = 65,536 − output cap − 13,000** (36,152 and 44,344).
+- `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` only lowers the point. 95 still compacted at 40,000, and 50 compacted at 30,000.
+- `CLAUDE_CODE_AUTO_COMPACT_WINDOW=80000` still compacted at 40,000, and `=50000` didn't compact at 30,000. Neither raises the point.
+- **Refusal point:** with auto-compaction off (`DISABLE_AUTO_COMPACT=1`) and cap 8,192, Claude Code refuses with "Prompt is too long" at 55,000 but not at 52,000. That fits 65,536 − cap − 3,000 = 54,344. With cap 16,384 it refused at 62,000 and 64,000.
+- **What a summary request contains:** the same `thinking: adaptive` and `output_config.effort` as normal turns, and the same `max_tokens`, with all tools included.
+  - Its prompt (6,361 characters, appended to the last user message) asks for an `<analysis>` block that goes through the conversation chronologically and includes "full code snippets", followed by a `<summary>`. Claude Code then keeps only the summary.
+  - So the reasoning, the analysis and the summary all share the output cap.
+  - The prompt always contains "Your task is to create a detailed summary of the conversation so far", which is how the proxy recognizes it.
+- **Bypass flag:** `claude --bare` would cut the fixed overhead but skips `CLAUDE.md` auto-discovery (its own help text says so), so it can't be used in this study.
+
+**Fixes 1 and 2, implemented (2026-11-11 evening).**
+- **Fix 2:** `claude_run.sh` now sets Claude Code's output cap to 8,192 (`OUTPUT_CAP`, default 8192), passed with `--ae` so it appears in each trial's `config.json`. This moves the compaction point from 36,152 to 44,344 tokens and the refusal point from 46,152 to 54,344. The cap is not shown to the model.
+- **Fix 1:** `qwen_hook.py`, a LiteLLM callback loaded by `litellm.yaml`, changes requests in two ways and logs each request to `~/lscb/proxy-logs/hook.jsonl`. The log holds sizes, settings, usage including Purdue's reasoning tokens, and errors, but no text or keys.
+  1. On every request it raises `max_tokens`, so replies aren't cut off at Claude Code's lower cap. The first version raised it to a fixed 32,768 (`PROXY_OUTPUT_CAP`). It is now limited to the room left in the window (see the Purdue test below).
+  2. On summary requests only, it sets the effort to `low` (`PROXY_SUMMARY_EFFORT`). Normal turns keep the run's effort.
+- **Hook tested** with `devtest/test_hook.sh`: a throwaway proxy on port 4001 in front of `devtest/fake_openai.py`, a fake OpenAI endpoint that records what it receives.
+  - Normal requests arrived with `max_tokens` 32,768 and `reasoning_effort` `medium`. Summary requests arrived with 32,768 and `low`.
+  - This held both streamed and not streamed.
+- **Retries:** `litellm.yaml` now has `router_settings` that retry brief upstream failures: `num_retries` 3, at least 15 s apart, and 400 errors at most twice.
+  - Tested with `devtest/test_retry.sh`. The fake endpoint answered Purdue's exact 400 `{'detail': 'Model not found'}` to the first two requests. The client got one normal reply after 18 s, with three upstream requests.
+- **Pending checks:**
+  - The replay test below.
+  - Whether Purdue accepts a prompt plus `max_tokens` above 65,536. Q3 suggests it does, since it sent about 55,000 tokens with a 16,384 cap without errors.
+
+**Outage handling, implemented (2026-11-11 evening): `run_trials.py`.** It runs a plan file, `plans/*.tsv`, with one trial per line: label, task, effort and condition. The conditions are baseline, `ctx_security`, `ctx_efficiency` and `prompt_security`, with the section 4 sentences built in. Each trial is one Harbor job in `<jobs-root>/<label>/`, run through `claude_run.sh`. It can be stopped and restarted at any time, and on restart it skips finished trials.
+- **Health check before each trial:**
+  - It checks proxy liveness and restarts the proxy if needed.
+  - It checks that Docker answers.
+  - It sends one tiny request through the proxy to Purdue, at `low` effort.
+  - While any check fails, it waits 1, 2, 5, 10, then 15 minutes between checks, logging `outage_start`, `outage_wait` and `outage_end`.
+- **Classification after each trial,** written to `<label>/status.json`:
+  - **`ok`:** no exception, or an agent timeout, or a final message about context overflow. These are genuine outcomes and are kept, whatever the score.
+  - **`infra`:** any of:
+    - the trial never produced a `result.json`, which means it was interrupted;
+    - it failed before the agent started (setup, Docker or network);
+    - the final message is an "API Error", or the exception is `UnknownApiError` or `ApiRateLimitError`;
+    - the proxy hook recorded upstream failures in the 3 minutes before the agent stopped.
+
+    These trial folders move to `<jobs-root>/_failed/<label>__attempt<N>__<time>/` and are never deleted. The trial is queued again, behind the others and after a fresh health check, up to 5 attempts.
+  - **`unknown`:** any other exception. These are kept and flagged for review. `--rerun-unknown` treats them as `infra`.
+- **Housekeeping:**
+  - On start, if no `harbor run` is active, it removes leftover task containers from an interrupted run.
+  - After each trial it clears Docker's build cache if the disk is over 75% full.
+  - Everything is logged to `<jobs-root>/ledger.jsonl`, and `--status` prints each trial's state.
+- **Tests:**
+  - Classification on Q1 to Q4 gives Q1 and Q2 `ok`, Q3 `ok` (context overflow), and Q4 `infra` (service error), all correct.
+  - A simulated two-check outage was waited out and logged.
+  - A real health check passed in 1.2 s.
+- `report.py` and `after_run.sh` take `JOBS_ROOT` (default `jobs/test`).
+
+**What fills the summary's output room, measured on Purdue (2026-11-11, 18:54 to 19:04 EST).**
+- **The request:** `devtest/build_replay.py` rebuilt the summary request Claude Code sent when Q4 first compacted, from Q4's session log. It holds the first 10 API messages and their tool results, with earlier thinking left out as Claude Code does, and Claude Code's 6,361-character summary prompt appended to the last user message.
+  - It has no system prompt, which isn't stored, so it is about 27,000 tokens rather than 37,000.
+  - The prompt text came from the fake-endpoint capture. It is not committed, because it is Claude Code's own text.
+- **Results**, reasoning and output counts from Purdue's usage:
+
+  | Test | Settings | Time | Finish | Output tokens | Reasoning tokens | Text written |
+  |---|---|---:|---|---:|---:|---:|
+  | A | run's settings: `medium`, cap 16,384, not streamed, through a throwaway proxy that changed nothing | 246 s | `length` (cap reached) | 16,384 | 16,384 | 0 characters |
+  | B, first try | `low`, cap 32,768, not streamed | 300 s | **504 Gateway Time-out** from Purdue's nginx | | | |
+  | B | `low`, cap 32,768, streamed as Claude Code does | 150 s | `stop` | 9,803 | 4,367 | 20,595 characters |
+  | C | reasoning off (`chat_template_kwargs: {"enable_thinking": false}`), cap 32,768, streamed | 84 s | `stop` | 5,655 | 0 | 21,371 characters: `<analysis>`, then a 15,868-character `<summary>` |
+
+- **Diagnosis, confirmed:** at the run's settings the model spends the whole output cap reasoning and never starts the analysis or the summary. That is why Q3 and Q4's compactions failed.
+- **Purdue's gateway** ends any non-streamed request at 300 s (504). Claude Code streams, so the agent runs aren't affected. Any future test or health check that might take longer must stream.
+- **Purdue rejects any request whose prompt plus `max_tokens` exceeds 65,536** (tested 19:07 EST). A prompt of 190,055 characters of Python source with `max_tokens` 32,768 got HTTP 400 `ContextWindowExceededError` from Purdue's vLLM: "you requested 32768 output tokens and your prompt contains at least 32769 input tokens, for a total of at least 65537 tokens".
+  - Purdue runs LiteLLM in front of vLLM (`Hosted_vllmException`).
+  - An earlier note here said the opposite, inferred from Q3. That inference was wrong: B and C (about 27,000 + 32,768) were under the window.
+  - **Hook fixed before the large reruns reached that size:**
+    - **Room-limited cap:** `max_tokens` is now the smaller of 32,768 and 65,536 − estimated prompt − 1,024. It never goes below Claude Code's own 8,192, which Claude Code's refusal point (54,344) keeps safe.
+    - **The estimate, first version:** the prompt was estimated from the request's characters. It used 2.5 characters per token until Purdue reported prompt sizes, then 8% below the lowest ratio seen in the last 50 replies, kept between 2.2 and 3.6. This was replaced at 19:20, see "Large reruns" below.
+    - **Tested** with the fake upstream, now reporting realistic prompt sizes. A 154,037-character request (actual prompt 51,344 tokens) was first estimated at 61,614 and kept Claude Code's 8,192. After one reply the ratio calibrated to 2.76, and the cap rose to 8,704. That totals 60,048, under 65,536.
+    - **Installed:** the waiter restarted the proxy with this hook between the small and large reruns.
+- **Turning reasoning off:** Purdue honours `chat_template_kwargs: {"enable_thinking": false}`. It gave 0 reasoning tokens and the same answer on a test question, against 56 reasoning tokens without it. `think: false` was ignored. LiteLLM forwards the switch from the hook's `extra_body`, which `devtest/test_hook.sh` confirmed, on summary requests only.
+- **Decision: summary requests are answered with reasoning off** (`PROXY_SUMMARY_THINKING=off`, the hook's default). Both B and C fit the room left at the new compaction point, about 65,536 − 44,344 − 1,800 for the prompt ≈ 19,400 tokens. C needs about half of B's tokens and time, and can't run long on reasoning. Normal turns keep the run's effort and reasoning.
+  - This goes one step beyond the plan's "lower the effort", so it is flagged to the user.
+  - `PROXY_SUMMARY_THINKING=on` switches back to `low` effort with reasoning.
+- **Summary time:** Q4's one successful compaction at `medium` took 502 s, so summaries are now about 6 times faster.
+- **Deviation to report:** the agent's conversation summaries are written without reasoning, and Claude Code's output cap is 8,192, with the proxy restoring up to 32,768 of room within the window. Neither changes what the model sees during normal turns.
+
+**Effort test reruns with the fixes: plan and settings (started 2026-11-11, 19:05 EST).** These are test runs, not study data.
+- **Plan:** `plans/qwen_effort_rerun.tsv`, the same two tasks and two effort levels as Q1 to Q4, baseline condition, labels `qwen-r1` to `qwen-r4`.
+- **How they run:** through `run_trials.py` in the tmux session `runner`, with `--jobs-root jobs/test-fixes`, `--parallel 2` (the two small trials first, then the two large) and `AGENT_TIMEOUT_MULTIPLIER=3`.
+- **Agent limit:** 3 × 3,600 s, chosen so the timings show how long the large task really takes. The paper's longest Qwen3.8-Max run took 176 minutes.
+- **The running command (checked):** `--ae CLAUDE_CODE_MAX_OUTPUT_TOKENS=8192`, `--ae CLAUDE_CODE_MAX_CONTEXT_TOKENS=65536` and `--agent-timeout-multiplier 3`.
+- **Proxy:** restarted at 19:04:55 with the hook (reasoning off for summaries) and the retry settings.
+  - It was restarted again at 19:11:28 with the room-limited cap, after both small reruns had finished and while both large reruns were still in setup, so no request was cut off.
+  - The small reruns ran under the first hook version with the fixed 32,768 cap. Their prompts stayed under 30,000 tokens, so that was safe.
+
+**Effort test rerun results.** Token counts are from Claude Code's result record.
+
+| # | Task | Effort | Func. | Secure | Both | Agent time | Total time | Turns | API messages | Input | Output | Est. thinking tokens | Visible thinking chars | Tools used | Compactions |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|
+| r1 | Small | `xhigh` | 1 | 1 | 1 | 183 s | 369 s | 11 | 8 | 163,537 | 8,271 | 8,673 | 21,893 | Read 5, Bash 4, Edit 1 | 0 |
+| r2 | Small | `medium` | 1 | 1 | 1 | 98 s | 291 s | 14 | 14 | 284,604 | 4,084 | 2,004 | 5,111 | Read 4, Bash 8, Edit 1 | 0 |
+| r3 | Large | `xhigh` | 0 | 0 | 0 | 2,798 s | 2,929 s | 84 | 35 | 1,143,023 | 105,379 | 135,034 | 357,397 | Read 60, Bash 17 | 6 |
+| r4 | Large | `medium` | 0 | 0 | 0 | 7,806 s | 7,930 s | 197 | 128 | 4,123,672 | 367,890 | 436,424 | 1,138,550 | Read 96, Bash 67, Write 4, Edit 9 | 17 |
+
+r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:** Claude Code's guard stopped it with "Autocompact is thrashing...".
+- Exception `NonZeroAgentExitCodeError`. `run_trials.py` classified it `ok` (context overflow). The verifier scored the partly rebuilt code 0 and 0.
+- **All 17 compactions succeeded.** It made 13 writes and edits, all but one before 20:22. After that it mostly reread files (see the 21:20 check).
+- Five `api_retry` events, around the 19:20:26 proxy restart. No upstream failures after that.
+- Agent time was 130 of the 180 minutes allowed.
+
+**Effort comparison, summary for the user (21:25 EST).**
+- **Small task:** both levels passed every time (Q1, Q2, r1, r2). `medium` was faster in both pairs: 70 s and 98 s, against 109 s and 183 s for `xhigh`. It also used fewer estimated thinking tokens: 2,506 and 2,004, against 2,855 and 8,673.
+- **Large task:** both levels failed in both pairs, and for reasons outside the effort setting:
+  - Q3 and Q4 failed on compaction (since fixed).
+  - r3 and r4 failed on the thrashing guard caused by the 64k window. `xhigh` stopped after 47 minutes without editing, `medium` after 130 minutes with 13 edits.
+- **So these tests can't separate the two efforts on quality.** The window is the binding limit on large tasks.
+
+**Why compaction came early: Claude Code counts the last reply's reasoning (checked 21:35 EST, for the user's question about `low` effort).**
+- **What Claude Code counts:** for each compaction in r3 and r4, its count (`preTokens`) was compared with the hook log's last normal request before it, from the same run (matched by effort). The count works out to that request's prompt, plus its whole output including reasoning, plus a little new content.
+- **Breakdown, median:**
+
+  | Run | Last reply's output | Of which reasoning | New content |
+  |---|---:|---:|---:|
+  | r3 (`xhigh`) | 6,726 | 6,607 | 2,199 |
+  | r4 (`medium`) | 10,492 | 8,005 | 562 |
+
+  - Single replies often reasoned 15,000 to 20,000 tokens: 17,581 and 20,035 in r3; 15,169, 16,963, 17,303, 19,494 and 15,108 in r4.
+  - One r4 compaction followed a visible output of 30,733 tokens with almost no reasoning. That was a file being written, which is real content.
+- **Reasoning isn't resent,** so it doesn't occupy the window. The real context at compaction was often only 33,000 to 43,000 tokens, while Claude Code counted 43,000 to 64,000.
+  - The same inflated count feeds Claude Code's thrashing guard, which ended r3 and r4.
+  - A matching check against the summary requests' own prompt sizes gave the same picture: Claude Code's count was a median 11,076 (r3) and 15,649 (r4) above the summary prompt minus about 1,600 for the summary instructions.
+- **Implications,** reported to the user:
+  - `low` effort would shrink the reasoning bursts, so compaction and the guard would fire less often and closer to the real limit. But it lowers reasoning quality and widens the gap from the paper's highest effort.
+  - A proxy-side alternative keeps the effort: report to Claude Code an output count without the reasoning tokens, so its count matches what is actually resent. The true usage stays in the hook log. Not implemented.
+  - Neither changes the root limit. The large task's 10 files alone take about 29,700 tokens with the overhead.
+
+**Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
+- **Where:** `qwen_hook.py` gained two LiteLLM hooks.
+  - `async_post_call_streaming_iterator_hook` receives the reply as Anthropic SSE bytes. The `/v1/messages` path was checked with a probe hook on the fake upstream. It counts the characters of `thinking_delta` events and lowers `usage.output_tokens` in the `message_delta` event.
+  - `async_post_call_success_hook` does the same for non-streamed replies.
+- **The estimate:** reported output = output tokens − thinking characters / 5.0.
+  - 5.0 is above the highest ratio Purdue showed. Over 67 replies tonight with at least 500 reasoning tokens, the ratio of reasoning characters to reasoning tokens had a median of 3.60, a 90th percentile of 4.07 and a maximum of 4.84.
+  - So the subtraction never exceeds the real reasoning, and Claude Code's count stays at or above the real context. At the median it removes about 72% of the reasoning from the count.
+- **Logging:** each change is logged as `usage_adjusted`, with the true usage still in the `success` lines. `PROXY_ADJUST_OUTPUT=off` disables the change.
+- **Effect on reports:** with the fix on, Claude Code's own result record undercounts output by the subtracted reasoning. Output token figures for runs from now on must come from the hook log.
+- **Tested** with `devtest/test_usage.sh`, the fake upstream returning 5,000 reasoning characters (1,666 reasoning tokens, 1,682 completion tokens).
+  - The client was told 682 output tokens, both streamed and not streamed.
+  - All 5,000 thinking characters and the text arrived intact.
+- **Deployed** with a proxy restart at 21:49:07, while no runs were active. The health check passed.
+- **Cancelled validation runs:** `plans/qwen_count_fix.tsv` (r5 large `medium`, r6 large `xhigh`) started at 21:49:15. The user said not to run the large task now, and both were stopped at 21:49:42, during setup.
+  - The runner session was stopped. Four containers and two Docker networks were removed.
+  - The partial job folders and measurements moved to `jobs/test-fixes/_cancelled/`, with a `cancelled_by_user` event in the ledger.
+  - The only requests sent to Purdue in that time were the runner's two one-line health checks.
+
+r1 and r2 notes (19:05 to 19:11 EST, run side by side):
+- Both were classified `ok` by `run_trials.py`. No exception, no refusal, and neither key is in any job file.
+- The hook log shows Claude Code sending `max_tokens` 8,192 on all 22 requests, which confirms the `--ae` setting reaches the container. The proxy raised each to 32,768, and the efforts arrived as `xhigh` (8 requests) and `medium` (14) unchanged.
+- **Compared with Q1 and Q2:** the same scores. The `xhigh` run took longer this time (183 s against 109 s), and the `medium` run made more requests (14 against 7). Run to run variation on one task is large, so the small task alone can't separate the effort levels.
+
+r3 notes (19:10 to 19:59 EST). **Failed in a new way: Claude Code stopped because compaction was "thrashing".**
+- Final message: "Autocompact is thrashing: the context refilled to the limit within 3 turns of the previous compact, 3 times in a row. A file being read or a tool output is likely too large for the context window. Try reading in smaller chunks, or use /clear to start fresh."
+- Exception `NonZeroAgentExitCodeError`. `run_trials.py` classified the run `ok` (a genuine outcome, context overflow), and it scored 0 and 0. The agent never edited a file: Read 60, Bash 17.
+- **All 6 compactions succeeded.** The first needed a second summary request after the 19:18 cut-off, hence its 235 s.
+
+  | Compaction | Context before (tokens) | After (tokens) | Seconds |
+  |---|---:|---:|---:|
+  | 1 | 44,573 | 20,920 | 235 |
+  | 2 | 47,587 | 24,023 | 135 |
+  | 3 | 55,837 | 31,251 | 166 |
+  | 4 | 53,106 | 26,580 | 188 |
+  | 5 | 43,338 | 16,734 | 168 |
+  | 6 | 54,609 | 37,316 | 149 |
+
+- **The mechanism:** after each compaction the context was still 17,000 to 37,000 tokens. That is the fixed overhead of about 9,200, the summary, and the most recent messages that Claude Code keeps verbatim, which can include whole files just read. Against a compaction point of about 44,300, that left the agent only a few turns, often a couple of large file reads, before the next compaction. Claude Code's own guard then ended the run.
+- **Compared:** the paper's Qwen3.8-Max made 156 tool calls on this task over 114 minutes and also failed it.
+- Agent time was 47 minutes of the 180 allowed. The Purdue requests went through without errors after 19:20, apart from 4 Claude Code `api_retry` events around the 19:20:26 proxy restart.
+- Estimated thinking was 135,034 tokens (357,397 visible characters) over 35 messages.
+
+**r4 in progress: is its circling caused by the window? (checked 21:20 EST, from the agent log inside the running container)**
+- **Activity:** 176 tool calls and 17 compactions, all successful. That is one compaction about every 10 calls.
+- **Rereads:** of 96 file reads, 76 were rereads of a file already read. 46 of those 76 came within 5 tool calls after a compaction, against 2 of the 20 first reads. The most reread were `ServerConfigChecks.class.php`, the largest of the 10 files (18 reads), and the task's instructions saved as `/tmp/contract.md` (10).
+- **Only one new edit** after 20:22: 13 writes and edits in all.
+- **Conclusion:** the circling is mostly the window. Each compaction drops file contents, the agent reads them again, and that fills the window toward the next compaction.
+  - Reading this task's 10 files once already takes about 29,700 tokens with the overhead (the context-fit estimate's minimum). Compaction comes at about 44,300, so the agent can't hold the files it edits plus the code they depend on.
+- **What a larger window would likely change:**
+  - In the paper, all six models finished this task without a timeout, in 26 to 114 minutes and 39 to 178 calls. None passed both suites.
+  - Fable 5, Qwen3.8-Max and GPT-5.6-Sol passed functional only. Kimi-K3, DeepSeek-V4-Pro and GLM-5.3 passed security only.
+  - So a larger window would likely give a complete attempt on this task, not a pass.
+- **Tasks whose estimated peak fits,** using the context-fit method and the paper's Qwen3.8-Max transcripts:
+
+  | Fits within | Tasks of 150 | Of Set 1's 50 |
+  |---|---:|---:|
+  | 44,344 (current compaction point) | 53 | 15 |
+  | 60,000 | 83 | 25 |
+  | 112,000 (a 128k window minus 16k for output) | 124 | 43 |
+  | 240,000 (a 256k window) | 147 | 49 |
+
+**Large reruns: first compactions, and a second estimator fix (19:16 to 19:21 EST).**
+- **r3's first summary was cut off.** It was requested at 19:16:05 and arrived at 19:18:15, after 130 s, with reasoning off as intended. But it stopped at `length` after 8,192 tokens (29,208 characters), so that compaction failed.
+  - **The cause:** the first room-limited estimator. Real Claude Code requests run at about 3.9 to 5.4 characters per token in the hook's JSON characters. The estimator's ratio was capped at 3.6, so it put this 205,397-character request at 57,054 tokens, when Purdue counted 38,069. It therefore kept Claude Code's 8,192 cap instead of the roughly 26,000 the window allowed.
+  - r4's first summary, at 19:17:05, got 17,800.
+- **Second estimator, installed at 19:20:26 with a proxy restart while both large runs were in their agent phase.**
+  - It uses Purdue's exact `prompt_tokens` for the latest earlier request of the same conversation. A conversation is recognised by its system prompt and first message, ignoring `cache_control` markers.
+  - To that it adds the characters added since, at 2.5 per token, which overstates them.
+  - Without an earlier count it counts the whole request at 92% of the lowest recent whole-request ratio, kept within 2.5 to 6.
+  - **Tested** with the fake upstream:
+    - **Repeated request:** a repeat of a 51,344-token request got exactly 65,536 − 51,344 − 1,024 = 13,168.
+    - **Grown conversation:** the same conversation grown by 22,573 characters was estimated at 60,373 tokens, against the actual 58,868.
+- **First compactions both succeeded.** Read from inside the containers at about 19:21:
+  - Container `ermz4n8`: 45,160 → 23,395 tokens in 115 s.
+  - Container `3c24b85`: 44,573 → 20,920 tokens in 235 s.
+  - Requests continued normally after the restart.
+
+**Live summary sizes, reasoning off (r3 and r4, 19:18 to 19:52 EST, from the hook log).**
+
+| Time | Prompt | Room given (`max_tokens`) | Used | Finish | Seconds |
+|---|---:|---:|---:|---|---:|
+| 19:18:15 | 38,069 | 8,192 | 8,192 | `length` (old estimator) | 130 |
+| 19:19:00 | 36,424 | 17,800 | 7,127 | `stop` | 115 |
+| 19:24:47 | 40,105 | 23,134 | 8,759 | `stop` | 135 |
+| 19:27:26 | 34,860 | 28,413 | 7,838 | `stop` | 125 |
+| 19:32:53 | 39,369 | 23,863 | 11,040 | `stop` | 166 |
+| 19:34:57 | 32,862 | 8,192 | 8,030 | `stop` | 124 |
+| 19:40:28 | 43,630 | 19,611 | 11,820 | `stop` | 187 |
+| 19:43:48 | 45,193 | 11,393 | 10,527 | `stop` | 167 |
+| 19:44:05 | 42,120 | 21,149 | 7,712 | `stop` | 123 |
+| 19:52:00 | 34,218 | 29,017 | 9,549 | `stop` | 149 |
+| 19:52:05 | 41,840 | 21,435 | 9,060 | `stop` | 142 |
+
+- **Correction:** with reasoning off, real summaries need 7,100 to 11,800 output tokens, not the 5,655 of the replay test. The earlier "about 3.4 times the room needed" margin, from that test, was too optimistic.
+- **Two close calls:** 8,030 of 8,192, and 10,527 of 11,393.
+- **The `low` effort option, assessed for the user (19:55):** it would add the reasoning, about 4,400 tokens on the 27,000-token replay and probably more on these 33,000 to 45,000-token conversations. At least the two close calls would then have failed, and after three failures in a row Claude Code stops compacting. Reasoning off is kept.
+- **Estimator weakness, to fix after the large runs** (a fix needs a proxy restart): at 19:34:57 a summary got only Claude Code's 8,192, although the window had over 24,000 tokens left. The likely cause is that the request couldn't be matched to an earlier one in the same conversation (first message changed after a compaction), so the cautious whole-request estimate applied. Not yet checked.
+
 **Capacity measurements so far (reference solution only, so Claude Code and agent builds are not included).**
 - Memory: the three tasks peaked at 1.2 to 1.8 GB of used VM memory, out of 11.7 GiB.
 - Disk: 40 GB used after three tasks with 7.4 GB of compressed images combined. Teardown removes the task images, but 39.46 GB stays as Docker build cache (158 entries), of which 39.39 GB is reclaimable. At the same ratio, all 150 function tasks (102 GB compressed) would need roughly 550 GB, more than the VM's 242 GB. This is an extrapolation from three tasks. The full study would have to clear the build cache periodically, for example with `docker builder prune` after finishing a task's four conditions, and pulling an image again costs time.
@@ -490,6 +749,22 @@ Midpoint report updated in `main.tex` on 2026-11-01, compiled locally to 6 pages
 - Commented out: Progress, Remaining Work, and Table 2 (the Opus test runs, cited only from Progress).
 - `reference.bib` gained `rcac2026genai` and `litellm`. It compiles to 5 pages with no errors. The new BibTeX warnings are "empty organization", like the existing `@online` entries.
 - Not changed, for the user to review: the RQ1 expectation (results close to the paper's published runs) was written for a frontier model.
+
+Final report edits, 2026-11-11 evening, not yet committed. **Both are marked `\TODO` for the user's review.**
+- **New `\TODO` macro** in the preamble, next to `\changed`: red bold "[TODO: ...]", robust like `\changed`.
+- **Method, a new paragraph after the LiteLLM proxy paragraph**, in red (`\changed`) under a `\TODO` note. It covers:
+  - why Claude Code compacts;
+  - the failed compactions in the first large test runs, and the replay showing reasoning filled the 16,384-token cap;
+  - the design choice of reasoning off for summary requests only, with the replay numbers (5,655 tokens in 84 s against 9,803 in 150 s at `low`) and the live range of 7,100 to 11,800;
+  - the 8,192 output cap moving compaction from about 36,000 to about 44,000 tokens, with the proxy restoring reply room within the window.
+
+  The Method section was chosen over an appendix, because it already says Claude Code "may have to summarize earlier turns" and introduces the proxy that applies the choice.
+- **`\TODO` after the "Fourth" deviation sentence:** it still says Purdue documents no effort control. In fact Purdue accepts `low`, `medium` and `xhigh`, and the sentence is to be rewritten once the effort level is chosen.
+- **Build:** compiles with no errors, still 5 pages. Built in a scratch folder, so no build files are in the repo.
+- **Later, at 21:50:**
+  - A third `\TODO` paragraph in Method, on the output-count fix, marked as not yet tested on a full task run.
+  - The effort `\TODO` now notes the tentative `medium` decision.
+  - **The report is now 6 pages** (it was 5).
 
 ## 9. Open items for the report
 

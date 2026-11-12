@@ -10,7 +10,7 @@ def clean(s):
         s = s.replace(t, "[REDACTED]")
     return s
 p = lambda s: D.fromisoformat(s.replace("Z", "+00:00"))
-base = os.path.expanduser(f"~/lscb/jobs/test/{label}")
+base = os.path.expanduser(f"~/lscb/{os.environ.get('JOBS_ROOT', 'jobs/test')}/{label}")   # JOBS_ROOT as in claude_run.sh
 trials = [d for d in glob.glob(base + "/*/*/") if os.path.exists(d + "result.json")]
 print("trials:", len(trials))
 for t in trials:

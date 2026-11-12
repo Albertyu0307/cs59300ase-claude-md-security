@@ -19,5 +19,19 @@ litellm_settings:
   # LiteLLM 1.106.6 sends Anthropic-format requests for openai/ models to the Responses API
   # (/api/responses), which Purdue does not serve (HTTP 405). This sends them to /api/chat/completions.
   use_chat_completions_url_for_anthropic_messages: true
+  # qwen_hook.py, next to this file: raises every request's output cap, lowers the effort of
+  # Claude Code's summary (compaction) requests only, and logs each request (sizes and settings, no text).
+  callbacks: qwen_hook.proxy_handler_instance
+router_settings:
+  # Brief Purdue failures are retried here, before Claude Code sees them: Q4 (2026-11-11) ended on six
+  # 400 "Model not found" replies within one second. Longer outages are handled by run_trials.py.
+  num_retries: 3
+  retry_after: 15      # seconds, at least, before a retry
+  retry_policy:
+    BadRequestErrorRetries: 2
+    InternalServerErrorRetries: 3
+    ServiceUnavailableErrorRetries: 3
+    RateLimitErrorRetries: 3
+    TimeoutErrorRetries: 1
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

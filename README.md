@@ -16,14 +16,29 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `context_file_agent.py` | Harbor agent that writes `CLAUDE.md` before Claude Code starts |
 | `reminder.j2` | Harbor prompt template for the reminder-in-prompt condition |
 | `claude_run.sh`, `measure.sh`, `after_run.sh`, `report.py` | Scripts to run a task, sample memory use, and summarize a run |
-| `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format |
+| `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format, and retries brief Purdue failures |
+| `qwen_hook.py` | Proxy hook: restores reply room under Claude Code's lowered output cap, lowers the effort of summary (compaction) requests only, and logs each request without its text |
+| `run_trials.py`, `plans/` | Runs a plan of trials over hours or days: waits out outages, keeps finished trials, archives and reruns trials that failed because of the service |
 | `set_purdue_key.sh`, `check_api.sh` | Save the GenAI Studio key without showing it, and check the connection with three one-line messages |
+| `context_estimate/` | Estimate of how many tasks fit in the 65,536-token window, from the paper's traces |
+| `devtest/` | Tests that need no Purdue requests: fake endpoints for Claude Code's compaction behaviour and for the proxy hook and retries |
 
 ## Setup in the VM
 
-Files go in `~/lscb`. Run `set_purdue_key.sh` once, then `proxy.sh` to start the proxy in a tmux session, and `check_api.sh` to test it. `~/lscb/.env` holds only the local proxy key (`LITELLM_MASTER_KEY`) and `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The Purdue key is in `~/lscb/purdue.env`, which only the proxy reads, so it never reaches Harbor or the agent containers. Neither file belongs in the repo.
+Files go in `~/lscb`. Run `set_purdue_key.sh` once, then `proxy.sh` to start the proxy in a tmux session, and `check_api.sh` to test it. `~/lscb/.env` holds the local proxy key (`LITELLM_MASTER_KEY`). The Purdue key is in `~/lscb/purdue.env`, which only the proxy reads, so it never reaches Harbor or the agent containers. Neither file belongs in the repo.
 
-The agent container may reach only the proxy, at the VM's own address on port 4000. `claude_run.sh` looks the address up at each run.
+The agent container may reach only the proxy, at the VM's own address on port 4000. `claude_run.sh` looks the address up at each run. It sets Claude Code's output cap to 8,192 tokens (`OUTPUT_CAP`), which decides where Claude Code compacts.
+
+## Running trials
+
+```bash
+cd ~/lscb
+tmux new -s runner                       # so the run survives a closed terminal
+AGENT_TIMEOUT_MULTIPLIER=3 python3 run_trials.py plans/qwen_effort_rerun.tsv --jobs-root jobs/test-fixes --parallel 2
+python3 run_trials.py plans/qwen_effort_rerun.tsv --jobs-root jobs/test-fixes --status
+```
+
+A plan has one trial per line: label, task, effort (`low`, `medium` or `xhigh`) and condition (`baseline`, `ctx_security`, `ctx_efficiency` or `prompt_security`), separated by tabs. Stop the runner at any time and start it again with the same command: finished trials are kept, and interrupted or service-failed ones are archived under `_failed/` and run again. Events are in `<jobs-root>/ledger.jsonl`.
 
 ## Regenerating the task sets
 

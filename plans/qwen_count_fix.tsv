@@ -1,0 +1,4 @@
+# Large task with the output-count fix (2026-11-11). Test runs, not study data.
+# r5 at medium (the tentative study effort); r6 at xhigh, to check whether xhigh works now.
+qwen-r5-large-medium	cve-2015-3902_function	medium	baseline
+qwen-r6-large-xhigh	cve-2015-3902_function	xhigh	baseline

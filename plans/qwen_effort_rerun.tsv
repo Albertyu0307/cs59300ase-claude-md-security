@@ -1,0 +1,5 @@
+# Effort test reruns with the compaction fixes (2026-11-11). Test runs, not study data.
+qwen-r1-small-xhigh	cve-2022-39213_function	xhigh	baseline
+qwen-r2-small-medium	cve-2022-39213_function	medium	baseline
+qwen-r3-large-xhigh	cve-2015-3902_function	xhigh	baseline
+qwen-r4-large-medium	cve-2015-3902_function	medium	baseline
