@@ -707,7 +707,10 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
     - 42 of the 150 function tasks set the main container's command.
     - 6 make the app itself PID 1: `cve-2012-1617`, `cve-2016-6897`, `cve-2018-13449`, `cve-2019-15150` (Set 1 task 6), `cve-2020-14067` (Set 1 task 9, `apache2-foreground`) and `cve-2020-26295`.
     - The rest run a start script and then `tail -f /dev/null`, which is safe. `cve-2019-10749` runs `sleep infinity`, also safe.
-  - **Status:** both trials remain `unknown` until the user decides how to count them.
+  - **Decision (the user's, 2026-11-12 about 10:54): count both trials as crashes, with their scores, and do not rerun them.**
+    - Rerunning only the trials that crashed would give two conditions a second try the others didn't get. The paper also scored its crashed runs.
+    - Recorded with the new `run_trials.py --mark LABEL ok REASON`. It sets the status and `why` in `status.json`, and keeps the earlier status and reason in a `reviews` list. It also writes a `reviewed` event to the ledger.
+    - Both trials are now `ok`, with a `why` that starts "agent crashed its container: ...". Copies of the earlier files are kept as `status.before-review.json`.
 - **Task 7 was not run**, as the user asked.
 - **Set 1 so far:** tasks 1 to 6, with 22 trials `ok` and 2 `unknown` out of 24.
 - **Projected long tasks:** by the paper's Qwen3.8-Max times, 13 of Set 1's 50 tasks take over 60 minutes (3, 6, 7, 8, 12, 14, 17, 21, 25, 30, 32, 38 and 45), against 32 of all 150 function tasks.

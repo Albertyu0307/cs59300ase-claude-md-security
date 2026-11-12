@@ -6,6 +6,7 @@ Usage (in the VM, from ~/lscb):
                         [--max-attempts 5] [--rerun-unknown]
   python3 run_trials.py PLAN.tsv --tasks N --dry-run    (lists what --tasks N would run, changes nothing)
   python3 run_trials.py PLAN.tsv --status
+  python3 run_trials.py PLAN.tsv --mark LABEL ok "reason"   (records a review decision for a finished trial)
 PLAN.tsv: one trial per line, tab-separated: label, task, effort, condition. Lines starting with # are skipped.
 Conditions: baseline, ctx_security, ctx_efficiency, prompt_security (section 4 of EXPERIMENT_LOG.md).
 
@@ -347,6 +348,9 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="list the trials that would run, change nothing, and exit")
     ap.add_argument("--no-start-after", metavar="HH:MM",
                     help="start no trial after this time today; trials not started stay pending for a later run")
+    ap.add_argument("--mark", nargs=3, action="append", metavar=("LABEL", "STATUS", "REASON"),
+                    help="record a review decision for a finished trial (STATUS ok or unknown), keeping the old "
+                         "status in status.json; repeatable")
     args = ap.parse_args()
     deadline = None
     if args.no_start_after:
@@ -354,6 +358,17 @@ def main():
         deadline = now().replace(hour=h, minute=m, second=0, microsecond=0)
     os.chdir(HOME)
     root = (HOME / args.jobs_root).resolve()
+    if args.mark:   # review decisions: change the status of a finished trial, keeping what the runner recorded
+        for label, status, reason in args.mark:
+            s = read_status(root / label)
+            if s is None or status not in ("ok", "unknown"):
+                raise SystemExit(f"{label}: no status.json, or status {status!r} is not ok or unknown")
+            s.setdefault("reviews", []).append({"at": now().isoformat(timespec="seconds"), "from_status": s["status"],
+                                                "from_why": s.get("why"), "to_status": status, "reason": reason})
+            s["status"], s["why"] = status, reason
+            (root / label / "status.json").write_text(json.dumps(s, indent=1))
+            log_event(root, event="reviewed", label=label, status=status, reason=reason)
+        return
     plan = load_plan(args.plan)
     if args.status:
         for label, task, effort, cond in plan:

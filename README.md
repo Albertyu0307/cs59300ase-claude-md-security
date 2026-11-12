@@ -39,6 +39,7 @@ python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3 
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --tasks 5 --dry-run       # what that would run
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3 --tasks 2 --no-start-after 08:00   # start nothing after 08:00
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --status
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --mark LABEL ok "reason"   # record a review decision
 ```
 
 The study uses each task's own agent time limit of 60 minutes, so leave `AGENT_TIMEOUT_MULTIPLIER` unset. It was set to 3 only for the effort test reruns. A plan has one trial per line: label, task, effort (`low`, `medium` or `xhigh`) and condition (`baseline`, `ctx_security`, `ctx_efficiency` or `prompt_security`), separated by tabs. Stop the runner at any time and start it again with the same command: finished trials are kept, and interrupted or service-failed ones are archived under `_failed/` and run again. Events are in `<jobs-root>/ledger.jsonl`.
