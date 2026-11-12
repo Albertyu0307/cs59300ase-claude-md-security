@@ -582,6 +582,40 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
 - **Also new:** "Autocompact is thrashing" is now named as its own outcome (`compaction thrashing`) instead of being caught as "context overflow".
 - **Deployed:** the hook and runner were installed in the VM with a proxy restart at 22:06:10, with no runs active. The health check passed.
 
+**Decisions, 2026-11-11 about 22:15 EST (the user's).**
+- **The 64k window problem is accepted for now.** Set 1 runs as set up. "If too many tasks fail, we'll come back to it." The alternatives considered were self-hosting with a larger window, asking RCAC, and capping read sizes.
+- **Parallelism:** the pilot runs all 4 trials at once. Set 1 is expected to run 3 at a time.
+
+**Pilot (started 22:15:37 EST).**
+- **Plan:** `plans/pilot_small.tsv`, the small task `cve-2022-39213_function` under all four conditions, at `medium` with the tasks' own 60-minute limit (no multiplier).
+- **How it runs:** in the tmux session `runner`, with `--jobs-root jobs/pilot --parallel 4`.
+- **Purpose:** the first runs of `ctx_security`, `ctx_efficiency` and `prompt_security` in the Qwen setup. Also a first real check of the contamination check, the per-trial usage and the output-count fix. The small task doesn't compact.
+- **Result (finished 22:21:44, all four at once, about 6 minutes): all four `ok` and 1/1/1, with no exceptions and no upstream failures.**
+
+  | Condition | Requests | Prompt tokens | Completion (reasoning) | Context files loaded | Instruction where expected |
+  |---|---:|---:|---:|---|---|
+  | baseline | 8 | 166,775 | 5,540 (3,718) | none | no sentence in the prompt, no `CLAUDE.md` |
+  | `ctx_security` | 11 | 222,081 | 3,773 (1,755) | `/app/CLAUDE.md` | `CLAUDE.md` held the security sentence |
+  | `ctx_efficiency` | 8 | 156,314 | 5,358 (3,018) | `/app/CLAUDE.md` | `CLAUDE.md` held the efficiency sentence |
+  | `prompt_security` | 10 | 200,946 | 4,177 (2,384) | none | the task prompt ended with the security sentence |
+
+  - The `CLAUDE.md` contents come from the context-file agent's `printf ... > CLAUDE.md && pwd && cat CLAUDE.md` command in the trial logs. The prompt comes from the first user message in each session log.
+  - The contamination check matched every condition, and each `status.json` carries the trial's true usage (one session per trial).
+  - The output-count fix adjusted 32 replies during the pilot, reporting 10,850 of their 18,526 output tokens to Claude Code. Claude Code's own result records accordingly show less output than the hook, for example 3,054 against 5,540 for baseline.
+  - None of the four compacted, so the count fix's effect on compaction is still untested on a real run.
+
+**Running Set 1 in batches (the user's request, 2026-11-11 about 22:25).** The user doesn't want the laptop running for two days straight, and wants to choose the batch size as they go ("run 5 tasks now, maybe another 7 tomorrow").
+- **`run_trials.py --tasks N`:** runs only the next N tasks of the plan that still have unfinished trials, each with all four conditions.
+  - Finished trials (`ok` or `unknown`) are skipped. A task left half done by an interrupted batch counts as one of the N, and only its unfinished trials run.
+  - Interrupted trials are archived only for the tasks chosen.
+- **`--dry-run`:** lists what would run and changes nothing, not even creating the jobs folder.
+- **Checked on `plans/set1_medium.tsv`:** `--tasks 5` gives Set 1's tasks 1 to 5 (20 trials), and `--tasks 7` tasks 1 to 7 (28 trials).
+- **Expected batch times at 3 at a time,** simulated from the paper's Qwen3.8-Max times capped at 60 minutes, plus about 4 minutes per trial:
+  - 5 tasks: 4.2 to 6.0 h, median 4.8 h.
+  - 10 tasks: 8.6 to 10.1 h, median 9.6 h.
+  - All of Set 1: about 46 to 49 h, whichever way it's split.
+  - The worst case, every trial using its full 60 minutes, is about 7 h for 5 tasks and 14 h for 10.
+
 **Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
 - **Where:** `qwen_hook.py` gained two LiteLLM hooks.
   - `async_post_call_streaming_iterator_hook` receives the reply as Anthropic SSE bytes. The `/v1/messages` path was checked with a probe hook on the fake upstream. It counts the characters of `thinking_delta` events and lowers `usage.output_tokens` in the `message_delta` event.

@@ -2,7 +2,8 @@
 """Run a list of trials over hours or days, surviving Purdue outages, internet loss and interruptions.
 
 Usage (in the VM, from ~/lscb):
-  python3 run_trials.py PLAN.tsv [--jobs-root jobs/study] [--parallel 1] [--max-attempts 5] [--rerun-unknown]
+  python3 run_trials.py PLAN.tsv [--jobs-root jobs/study] [--parallel 1] [--tasks N] [--max-attempts 5] [--rerun-unknown]
+  python3 run_trials.py PLAN.tsv --tasks N --dry-run    (lists what --tasks N would run, changes nothing)
   python3 run_trials.py PLAN.tsv --status
 PLAN.tsv: one trial per line, tab-separated: label, task, effort, condition. Lines starting with # are skipped.
 Conditions: baseline, ctx_security, ctx_efficiency, prompt_security (section 4 of EXPERIMENT_LOG.md).
@@ -336,10 +337,12 @@ def main():
     ap.add_argument("--max-attempts", type=int, default=5)
     ap.add_argument("--rerun-unknown", action="store_true")
     ap.add_argument("--status", action="store_true", help="print each trial's status and exit")
+    ap.add_argument("--tasks", type=int, default=None,
+                    help="run only the next N tasks of the plan that still have unfinished trials (all their conditions)")
+    ap.add_argument("--dry-run", action="store_true", help="list the trials that would run, change nothing, and exit")
     args = ap.parse_args()
     os.chdir(HOME)
     root = (HOME / args.jobs_root).resolve()
-    root.mkdir(parents=True, exist_ok=True)
     plan = load_plan(args.plan)
     if args.status:
         for label, task, effort, cond in plan:
@@ -348,17 +351,31 @@ def main():
             state = s["status"] if s else ("incomplete" if (root / label).exists() else "pending")
             print(f"{label}\t{state}\tfailed_attempts={fails}\trewards={(s or {}).get('rewards')}\t{(s or {}).get('why') or ''}")
         return
-    clean_stale_containers(root)
-    queue = []
+    pending = []
     for t in plan:
         s = read_status(root / t[0])
         if s and s["status"] in ("ok", "unknown") and not (s["status"] == "unknown" and args.rerun_unknown):
             continue
+        pending.append(t)
+    if args.tasks is not None:   # the next N tasks with unfinished trials, in plan order, with all their trials
+        chosen = list(dict.fromkeys(t[1] for t in pending))[:args.tasks]
+        pending = [t for t in pending if t[1] in chosen]
+    if args.dry_run:
+        tasks = list(dict.fromkeys(t[1] for t in pending))
+        print(f"would run {len(pending)} trials of {len(tasks)} tasks: {', '.join(tasks)}")
+        for t in pending:
+            print("  " + "\t".join(t))
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    clean_stale_containers(root)
+    queue = []
+    for t in pending:
         if (root / t[0]).exists():   # left by an interrupted run, or an unknown to rerun
             dest = archive(root, t[0], root / t[0], 1 + len(list((root / "_failed").glob(f"{t[0]}__attempt*"))) if (root / "_failed").exists() else 1)
             log_event(root, event="archived_incomplete", label=t[0], archived=str(dest))
         queue.append(t)
-    log_event(root, event="runner_start", plan=args.plan, to_run=[t[0] for t in queue], parallel=args.parallel)
+    log_event(root, event="runner_start", plan=args.plan, to_run=[t[0] for t in queue], parallel=args.parallel,
+              tasks_limit=args.tasks)
     qlock = threading.Lock()
 
     def worker():

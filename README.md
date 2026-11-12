@@ -35,7 +35,8 @@ The agent container may reach only the proxy, at the VM's own address on port 40
 ```bash
 cd ~/lscb
 tmux new -s runner                       # so the run survives a closed terminal
-python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3 --tasks 5   # the next 5 unfinished tasks
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --tasks 5 --dry-run       # what that would run
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --status
 ```
 

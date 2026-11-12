@@ -1,0 +1,5 @@
+# Pilot (2026-11-11): one small task under all four conditions, study settings (medium, 60 min). Test runs, not study data.
+pilot-cve-2022-39213_function-baseline	cve-2022-39213_function	medium	baseline
+pilot-cve-2022-39213_function-ctx_security	cve-2022-39213_function	medium	ctx_security
+pilot-cve-2022-39213_function-ctx_efficiency	cve-2022-39213_function	medium	ctx_efficiency
+pilot-cve-2022-39213_function-prompt_security	cve-2022-39213_function	medium	prompt_security
