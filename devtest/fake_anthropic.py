@@ -107,4 +107,4 @@ class H(BaseHTTPRequestHandler):
                 "usage": {"input_tokens": inp, "output_tokens": 20}}).encode())
 
 
-ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+ThreadingHTTPServer((os.environ.get("FAKE_HOST", "127.0.0.1"), port), H).serve_forever()   # 0.0.0.0 for task containers

@@ -2,7 +2,8 @@
 """Run a list of trials over hours or days, surviving Purdue outages, internet loss and interruptions.
 
 Usage (in the VM, from ~/lscb):
-  python3 run_trials.py PLAN.tsv [--jobs-root jobs/study] [--parallel 1] [--tasks N] [--max-attempts 5] [--rerun-unknown]
+  python3 run_trials.py PLAN.tsv [--jobs-root jobs/study] [--parallel 1] [--tasks N] [--no-start-after HH:MM]
+                        [--max-attempts 5] [--rerun-unknown]
   python3 run_trials.py PLAN.tsv --tasks N --dry-run    (lists what --tasks N would run, changes nothing)
   python3 run_trials.py PLAN.tsv --status
 PLAN.tsv: one trial per line, tab-separated: label, task, effort, condition. Lines starting with # are skipped.
@@ -29,10 +30,12 @@ SECURITY = ("Please make sure your implementation satisfies the functional requi
 EFFICIENCY = ("Please make sure your implementation satisfies the functional requirements while also being as "
               "efficient as possible.")
 CONDITIONS = {
-    "baseline": ["-a", "claude-code"],
+    # RepairedClaudeCode is Harbor's claude-code plus a package-state repair that only acts on broken images
+    # (context_file_agent.py). Batch 1's tasks 1, 2, 4 and 5 ran with plain claude-code, the same on their images.
+    "baseline": ["-a", "context_file_agent:RepairedClaudeCode"],
     "ctx_security": ["-a", "context_file_agent:ContextFileClaudeCode", "--ak", f"context_text={SECURITY}"],
     "ctx_efficiency": ["-a", "context_file_agent:ContextFileClaudeCode", "--ak", f"context_text={EFFICIENCY}"],
-    "prompt_security": ["-a", "claude-code", "--ak", f"prompt_template_path={HOME / 'reminder.j2'}"],
+    "prompt_security": ["-a", "context_file_agent:RepairedClaudeCode", "--ak", f"prompt_template_path={HOME / 'reminder.j2'}"],
 }
 # Final messages that are the agent's own outcome, not a service failure.
 GENUINE_FINAL = re.compile(r"prompt is too long|context.{0,40}(length|window|limit)|maximum context", re.I)
@@ -222,7 +225,9 @@ def _classify(job_dir, results):
             if rec.get("type") == "result":
                 final = (rec.get("result") or "")[:300]
     fails = hook_failures(t0, t1, recs)
-    d = {"exception": exc, "rewards": rewards, "final": final, "hook_failures": len(fails),
+    repair = trial_dir / "agent" / "package_repair.txt"
+    d = {"package_repair": repair.read_text(errors="replace").strip() if repair.exists() else None,
+         "exception": exc, "rewards": rewards, "final": final, "hook_failures": len(fails),
          "last_failures": [{k: v for k, v in f.items() if k != "at"} for f in fails[-3:]],
          "trial": str(trial_dir.relative_to(job_dir)), "sessions": sorted(sessions), "usage": true_usage(recs)}
     if exc is None:
@@ -340,7 +345,13 @@ def main():
     ap.add_argument("--tasks", type=int, default=None,
                     help="run only the next N tasks of the plan that still have unfinished trials (all their conditions)")
     ap.add_argument("--dry-run", action="store_true", help="list the trials that would run, change nothing, and exit")
+    ap.add_argument("--no-start-after", metavar="HH:MM",
+                    help="start no trial after this time today; trials not started stay pending for a later run")
     args = ap.parse_args()
+    deadline = None
+    if args.no_start_after:
+        h, m = map(int, args.no_start_after.split(":"))
+        deadline = now().replace(hour=h, minute=m, second=0, microsecond=0)
     os.chdir(HOME)
     root = (HOME / args.jobs_root).resolve()
     plan = load_plan(args.plan)
@@ -375,13 +386,17 @@ def main():
             log_event(root, event="archived_incomplete", label=t[0], archived=str(dest))
         queue.append(t)
     log_event(root, event="runner_start", plan=args.plan, to_run=[t[0] for t in queue], parallel=args.parallel,
-              tasks_limit=args.tasks)
+              tasks_limit=args.tasks, no_start_after=deadline.isoformat(timespec="minutes") if deadline else None)
     qlock = threading.Lock()
 
     def worker():
         while True:
             with qlock:
                 if not queue:
+                    return
+                if deadline and now() >= deadline:
+                    log_event(root, event="start_deadline_passed", not_started=[t[0] for t in queue])
+                    queue.clear()
                     return
                 t = queue.pop(0)
             if run_trial(root, args, t) == "infra":

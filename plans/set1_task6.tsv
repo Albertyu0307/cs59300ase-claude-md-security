@@ -1,0 +1,5 @@
+# Set 1 task 6 only (2026-11-12, the user's request: task 6 but not 7 before they leave at 09:30). Labels match set1_medium.tsv.
+s1-06-cve-2019-15150_function-ctx_security	cve-2019-15150_function	medium	ctx_security
+s1-06-cve-2019-15150_function-ctx_efficiency	cve-2019-15150_function	medium	ctx_efficiency
+s1-06-cve-2019-15150_function-prompt_security	cve-2019-15150_function	medium	prompt_security
+s1-06-cve-2019-15150_function-baseline	cve-2019-15150_function	medium	baseline

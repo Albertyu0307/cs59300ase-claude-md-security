@@ -13,7 +13,7 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `set1.txt`, `set2.txt`, `set3.txt` | The three fixed task sets of 50 |
 | `make_sets.py` | Generates the task sets |
 | `catalog.json` | The benchmark's published run data, used as an input to `make_sets.py` |
-| `context_file_agent.py` | Harbor agent that writes `CLAUDE.md` before Claude Code starts |
+| `context_file_agent.py` | Harbor agents for all four conditions: Harbor's Claude Code with a repair for images whose package state is broken, and a version that also writes `CLAUDE.md` before Claude Code starts |
 | `reminder.j2` | Harbor prompt template for the reminder-in-prompt condition |
 | `claude_run.sh`, `measure.sh`, `after_run.sh`, `report.py` | Scripts to run a task, sample memory use, and summarize a run |
 | `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format, and retries brief Purdue failures |
@@ -37,6 +37,7 @@ cd ~/lscb
 tmux new -s runner                       # so the run survives a closed terminal
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3 --tasks 5   # the next 5 unfinished tasks
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --tasks 5 --dry-run       # what that would run
+python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --parallel 3 --tasks 2 --no-start-after 08:00   # start nothing after 08:00
 python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --status
 ```
 
