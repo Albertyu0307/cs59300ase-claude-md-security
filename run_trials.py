@@ -127,9 +127,31 @@ def parse_time(s):
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
 
-# Context files each condition should load (the agent's working folder is /app); anything else is contamination.
-EXPECTED_CONTEXT_FILES = {"baseline": [], "prompt_security": [], "ctx_security": ["/app/CLAUDE.md"],
-                          "ctx_efficiency": ["/app/CLAUDE.md"]}
+# Context files each condition should load: CLAUDE.md in the agent's working folder for the ctx conditions, nothing
+# for the others; anything else is contamination. The working folder is /app for most tasks, but not all (task 11's is
+# /var/www/html), so it is read from the trial's session transcripts.
+CONTEXT_FILE_CONDITIONS = {"ctx_security", "ctx_efficiency"}
+CHECKED_CONDITIONS = {"baseline", "prompt_security"} | CONTEXT_FILE_CONDITIONS
+
+
+def working_dirs(job_dir):
+    """The folders Claude Code started in: the first cwd in each of the trial's session transcripts."""
+    out = set()
+    for p in job_dir.glob("*/*/agent/sessions/projects/*/*.jsonl"):
+        for line in open(p, errors="replace"):
+            if '"cwd"' in line:
+                try:
+                    out.add(json.loads(line)["cwd"])
+                    break
+                except (ValueError, KeyError):
+                    continue
+    return out
+
+
+def expected_context_files(job_dir, condition):
+    if condition not in CONTEXT_FILE_CONDITIONS:
+        return []
+    return sorted(f"{d.rstrip('/')}/CLAUDE.md" for d in (working_dirs(job_dir) or {"/app"}))
 
 
 def hook_records(sessions):
@@ -195,8 +217,8 @@ def classify(job_dir, condition=None):
     if not results:
         return "infra", {"why": "no trial result.json (interrupted, or failed before the trial started)"}
     status, d = _classify(job_dir, results)
-    if status == "ok" and condition in EXPECTED_CONTEXT_FILES and d.get("usage", {}).get("requests"):
-        loaded, expected = d["usage"]["context_files"], EXPECTED_CONTEXT_FILES[condition]
+    if status == "ok" and condition in CHECKED_CONDITIONS and d.get("usage", {}).get("requests"):
+        loaded, expected = d["usage"]["context_files"], expected_context_files(job_dir, condition)
         if loaded != expected:
             status, d = "unknown", d | {"why": f"context files loaded {loaded}, expected {expected}: possible "
                                                "contamination or a missing context file; review by hand",
@@ -347,7 +369,8 @@ def main():
                     help="run only the next N tasks of the plan that still have unfinished trials (all their conditions)")
     ap.add_argument("--dry-run", action="store_true", help="list the trials that would run, change nothing, and exit")
     ap.add_argument("--no-start-after", metavar="HH:MM",
-                    help="start no trial after this time today; trials not started stay pending for a later run")
+                    help="start no trial after this time (today, or tomorrow if it has already passed today); "
+                         "trials not started stay pending for a later run")
     ap.add_argument("--mark", nargs=3, action="append", metavar=("LABEL", "STATUS", "REASON"),
                     help="record a review decision for a finished trial (STATUS ok or unknown), keeping the old "
                          "status in status.json; repeatable")
@@ -356,6 +379,8 @@ def main():
     if args.no_start_after:
         h, m = map(int, args.no_start_after.split(":"))
         deadline = now().replace(hour=h, minute=m, second=0, microsecond=0)
+        if deadline <= now():   # e.g. started at 18:45 with 10:55: the cutoff is tomorrow morning
+            deadline += dt.timedelta(days=1)
     os.chdir(HOME)
     root = (HOME / args.jobs_root).resolve()
     if args.mark:   # review decisions: change the status of a finished trial, keeping what the runner recorded
