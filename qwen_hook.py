@@ -44,6 +44,15 @@ LOG = os.path.expanduser(os.environ.get("PROXY_HOOK_LOG", "~/lscb/proxy-logs/hoo
 # counted at 92% of the lowest whole-request ratio seen recently, or 2.5 before any reply, kept within 2.5 to 6.
 # (The first version used one global ratio capped at 3.6. Real Claude Code requests run at about 5.4 characters per
 # token, so it estimated a 38,069-token summary request at 57,054 and left it only 8,192 tokens, too few: r3.)
+# Three guards, added 2026-11-12 after Set 1 task 9 baseline failed three times at the same step:
+# - Counts are remembered per Claude Code session as well as per conversation. A retried trial starts with the same
+#   system prompt and first message, so without the session it reused the earlier attempt's counts.
+# - Counts from replies of at most 1 completion token are not learned. During a Purdue slowdown, requests that Claude
+#   Code had abandoned came back as 1-token "successes" reporting 26,636 prompt tokens for a prompt that Purdue's own
+#   400s put at no less than 32,769. Trusting that count, the hook asked for 32,768 output tokens on every retry.
+# - After a 400 for exceeding the context window, the conversation's counts are forgotten and its next request is
+#   sized cautiously (every character at DELTA_RATIO), so Claude Code's identical retry fits. The next good count
+#   ends the cautious sizing.
 # Output count reported back to Claude Code. Claude Code decides when to compact (and when compaction is "thrashing")
 # from the last request's prompt plus the last reply's output tokens, and that output includes reasoning, which is not
 # resent with the conversation. In r3 and r4 (2026-11-11) single replies reasoned 15,000 to 20,000 tokens, so Claude
@@ -60,6 +69,8 @@ DELTA_RATIO = 2.5
 _ratios = collections.deque(maxlen=50)
 _pending = {}   # litellm_call_id -> (conversation key, request characters), until the reply reports the prompt size
 _known = collections.OrderedDict()   # conversation key -> list of (request characters, prompt_tokens), newest last
+_cautious = collections.OrderedDict()   # conversation keys whose last request was rejected for the context window
+_WINDOW_ERROR_RE = re.compile(r"ContextWindowExceeded|maximum context length", re.I)
 
 
 def _whole_ratio():
@@ -75,14 +86,16 @@ def _strip_cache(o):
     return o
 
 
-def _conv_key(data, msgs):
+def _conv_key(data, msgs, session=None):
     first = json.dumps(_strip_cache(msgs[0]), sort_keys=True) if msgs else ""
     system = json.dumps(_strip_cache(data.get("system") or ""), sort_keys=True)
-    return hashlib.sha1((system + "\x00" + first).encode()).hexdigest()[:16]
+    return hashlib.sha1(((session or "") + "\x00" + system + "\x00" + first).encode()).hexdigest()[:16]
 
 
 def _estimate(key, chars):
     """Returns (estimated prompt tokens, how it was estimated)."""
+    if key in _cautious:
+        return int(chars / DELTA_RATIO), "cautious_after_400"
     best = None
     for c, pt in _known.get(key, []):
         if c <= chars and (best is None or c > best[0]):
@@ -230,13 +243,13 @@ class QwenClaudeCodeHook(CustomLogger):
         before = {"max_tokens": data.get("max_tokens"), "effort": (data.get("output_config") or {}).get("effort"),
                   "reasoning_effort": data.get("reasoning_effort")}
         chars = len(json.dumps(msgs)) + len(json.dumps(data.get("system") or "")) + len(json.dumps(data.get("tools") or []))
-        key = _conv_key(data, msgs)
+        session = _session(data)
+        key = _conv_key(data, msgs, session)
         est_prompt, how = _estimate(key, chars)
         if isinstance(data.get("max_tokens"), int):
             room = WINDOW - est_prompt - MARGIN
             data["max_tokens"] = max(data["max_tokens"], min(OUTPUT_CAP, room))
         call_id = data.get("litellm_call_id")
-        session = _session(data)
         if call_id:
             _pending[call_id] = (key, chars, session)
             if len(_pending) > 500:
@@ -264,15 +277,18 @@ class QwenClaudeCodeHook(CustomLogger):
             op = kwargs.get("optional_params") or {}
             u = _usage(response_obj)
             key, chars, session = _pending.pop(kwargs.get("litellm_call_id"), (None, None, None))
-            if chars and u.get("prompt_tokens") and u["prompt_tokens"] > 200:
+            learned = bool(chars and u.get("prompt_tokens") and u["prompt_tokens"] > 200
+                           and (u.get("completion_tokens") or 0) > 1)   # 1-token replies: abandoned requests
+            if learned:
                 _ratios.append(chars / u["prompt_tokens"])
                 _known.setdefault(key, []).append((chars, u["prompt_tokens"]))
                 _known[key] = _known[key][-20:]
                 _known.move_to_end(key)
                 while len(_known) > 200:
                     _known.popitem(last=False)
+                _cautious.pop(key, None)
             _write({"event": "success", "summary": _is_summary(kwargs.get("messages")), "call_id": kwargs.get("litellm_call_id"),
-                    "session": session,
+                    "session": session, "conv": key, "learned": learned,
                     "observed_chars_per_token": round(chars / u["prompt_tokens"], 3) if chars and u.get("prompt_tokens") else None,
                     "seconds": round((end_time - start_time).total_seconds(), 1),
                     "sent": {"max_tokens": op.get("max_tokens") or op.get("max_completion_tokens"), "reasoning_effort": op.get("reasoning_effort")},
@@ -287,8 +303,15 @@ class QwenClaudeCodeHook(CustomLogger):
         try:
             exc = kwargs.get("exception")
             # The entry stays in _pending: a failed attempt is often retried under the same call id.
-            session = (_pending.get(kwargs.get("litellm_call_id")) or (None, None, None))[2]
+            key, _, session = _pending.get(kwargs.get("litellm_call_id")) or (None, None, None)
+            window = bool(exc and _WINDOW_ERROR_RE.search(str(exc)))
+            if window and key:   # the estimate was too low: forget the counts and size the next try cautiously
+                _known.pop(key, None)
+                _cautious[key] = True
+                while len(_cautious) > 200:
+                    _cautious.popitem(last=False)
             _write({"event": "failure", "summary": _is_summary(kwargs.get("messages")), "session": session,
+                    "conv": key, "context_window": window,
                     "seconds": round((end_time - start_time).total_seconds(), 1),
                     "status": getattr(exc, "status_code", None), "error_type": type(exc).__name__ if exc else None,
                     "error": str(exc)[:500] if exc else None})

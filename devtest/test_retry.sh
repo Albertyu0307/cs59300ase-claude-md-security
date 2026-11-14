@@ -3,7 +3,7 @@
 here=$(cd "$(dirname "$0")" && pwd); cd "$here" || exit 1
 rm -f up-retry.jsonl hook-retry.jsonl
 FAIL_FIRST=2 python3 -I fake_openai.py 4301 up-retry.jsonl & up=$!
-cp ~/lscb/qwen_hook.py . && sed -e 's#https://genai.rcac.purdue.edu/api#http://127.0.0.1:4301#' ~/lscb/litellm.yaml > litellm-retry.yaml
+cp "${HOOK_SRC:-$HOME/lscb/qwen_hook.py}" qwen_hook.py && sed -e 's#https://genai.rcac.purdue.edu/api#http://127.0.0.1:4301#' ~/lscb/litellm.yaml > litellm-retry.yaml
 GENAI_API_KEY=fake LITELLM_MASTER_KEY=sk-test PROXY_HOOK_LOG="$here/hook-retry.jsonl" \
   ~/lscb/proxy-venv/bin/litellm --config litellm-retry.yaml --host 127.0.0.1 --port 4002 > proxy-retry.log 2>&1 & px=$!
 for i in $(seq 60); do curl -sf -m 2 http://127.0.0.1:4002/health/liveliness >/dev/null && break; sleep 1; done

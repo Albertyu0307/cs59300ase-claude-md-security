@@ -8,6 +8,12 @@ port, log_path = int(sys.argv[1]), sys.argv[2]
 FAIL_FIRST = int(os.environ.get("FAIL_FIRST", "0"))   # answer the first N requests with Purdue's 400 "Model not found"
 calls = [0]
 THINK = "t" * int(os.environ.get("FAKE_THINK_CHARS", "11"))   # reasoning text to send back
+# FAKE_WINDOW: reject prompt + max_tokens above this with vLLM's 400, as Purdue does (0 = off).
+WINDOW = int(os.environ.get("FAKE_WINDOW", "0"))
+# FAKE_BOGUS: "MARKER:prompt_tokens:completion_tokens,...": the first request containing MARKER gets this usage instead
+# of its real one, like the abandoned requests of Set 1 task 9 baseline (2026-11-12).
+BOGUS = {m: (int(p), int(c)) for m, p, c in (x.split(":") for x in os.environ.get("FAKE_BOGUS", "").split(",") if x)}
+bogus_used = set()
 
 
 class H(BaseHTTPRequestHandler):
@@ -26,14 +32,34 @@ class H(BaseHTTPRequestHandler):
         rec["last_start"] = (last if isinstance(last, str) else json.dumps(last))[:80]
         calls[0] += 1
         rec["call"] = calls[0]
-        with open(log_path, "a") as f:
-            f.write(json.dumps(rec) + "\n")
         if calls[0] <= FAIL_FIRST:
+            with open(log_path, "a") as f:
+                f.write(json.dumps(rec) + "\n")
             self.send_response(400); self.send_header("content-type", "application/json"); self.end_headers()
             self.wfile.write(json.dumps({"detail": "Model not found"}).encode()); return
         pt = max(17, len(json.dumps(msgs)) // 3)   # a plausible prompt size, so the hook can calibrate
         rt = max(1, len(THINK) // 3)
         usage = {"prompt_tokens": pt, "completion_tokens": rt + 16, "total_tokens": pt + rt + 16, "completion_tokens_details": {"reasoning_tokens": rt}}
+        mt = body.get("max_tokens") or body.get("max_completion_tokens") or 0
+        rec.update(true_prompt=pt, status=200)
+        if WINDOW and pt + mt > WINDOW:
+            rec["status"] = 400
+            with open(log_path, "a") as f:
+                f.write(json.dumps(rec) + "\n")
+            msg = (f"This model's maximum context length is {WINDOW} tokens. However, you requested {mt} output tokens and "
+                   f"your prompt contains at least {WINDOW - mt + 1} input tokens, for a total of at least {WINDOW + 1} tokens.")
+            self.send_response(400); self.send_header("content-type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"detail": "litellm.ContextWindowExceededError: litellm.BadRequestError: "
+                "ContextWindowExceededError: Hosted_vllmException - " + json.dumps({"error": {"message": msg,
+                "type": "BadRequestError", "param": "input_tokens", "code": 400}})}).encode()); return
+        text = json.dumps(msgs)
+        for m, (bp, bc) in BOGUS.items():
+            if m in text and m not in bogus_used:
+                bogus_used.add(m)
+                usage = {"prompt_tokens": bp, "completion_tokens": bc, "total_tokens": bp + bc, "completion_tokens_details": {"reasoning_tokens": 1}}
+                rec["bogus_usage"] = [bp, bc]
+        with open(log_path, "a") as f:
+            f.write(json.dumps(rec) + "\n")
         if body.get("stream"):
             self.send_response(200); self.send_header("content-type", "text/event-stream"); self.end_headers()
             for d in ({"role": "assistant", "reasoning_content": THINK}, {"content": "OK"}):
