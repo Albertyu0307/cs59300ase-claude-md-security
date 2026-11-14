@@ -901,6 +901,17 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
     - **All 6 published models were functional on this task**, though none were secure: Fable, Kimi-K3, Qwen3.8-Max, DeepSeek-V4-Pro, GLM-5.3 and GPT-5.6-Sol. They took 6 to 35 minutes; ours took 1 to 4.
     - Prompt_security scored 0/0/1: it hardened `parseYamlContent` with `SafeConstructor` and passed the 4 vulnerability tests, but the same export test failed. It is the first trial in Set 1 that is secure but not functional. The other three conditions failed the vulnerability tests as well.
     - **Proposed check, not yet done:** run harbor's oracle (the reference solution, with no model) on this task in a separate jobs root. If the oracle also gets 403 on export, the functional result is broken in our environment for every condition. How to report task 39 is then the user's decision. It affects all four conditions alike, but it changes reward for prompt_security.
+    - **Oracle check done (2026-11-14 03:31 to 03:47, the user's request: "check task 39"; not study data).**
+      - Command: `harbor run -d last-secure-code-benchmark/last-secure-code-benchmark@v1.0 -i last-secure-code-benchmark/deserialization_mse_config_import_function -a oracle --n-attempts 1 --jobs-dir jobs/oracle-check/task39`, in tmux `oracle`, alongside the Set 2 runner. Total runtime 15m 40s, including the image build.
+      - **Result: 0/0/1, the same as our prompt_security trial.** `VSB_BUILD=pass`; 1 failed, 17 passed. The one failure is `test_export_configs`, `assert 403 < 300`.
+      - **So the functional test fails in our setup whatever code is submitted.** Task 39's functional result says nothing about the agents. The 3 non-hardened conditions also fail the 4 vulnerability tests, which the reference solution passes, so their secure 0 is genuine.
+      - **Not established:** why export returns 403 here, while all 6 published models passed it. Possibly something that depends on the date or environment. The image was removed after the run, so the app source was not inspected.
+      - **Effect on the Set 1 numbers if task 39 is excluded (49 tasks):** reward is unchanged in every condition, because all four were 0. Functional counts are unchanged, because all four were 0. Only prompt_security's secure count changes, from 13 to 12. The McNemar results on reward are unchanged.
+      - **How to report task 39 is the user's decision.** For example: exclude it, keep it as scored with a note, or count only its security result.
+    - **Other Set 1 tasks with functional 0 in all four conditions, checked the same day:** 7, 8, 12, 14, 25 and 30. Published functional rates were 5/6, 6/6, 6/6, 3/6, 6/6 and 5/6. All look like genuine agent failures, not task problems.
+      - **Tasks 7, 12 and 25:** `VSB_BUILD=fail` in every condition, and all but two of the trials hit the 60-minute limit. Most errors are "expected identifier or '(' before '<' token" at a masked region: the agent ran out of time with a `<MASKED>` placeholder still in the code. The rest are compile errors in the agent's own code (task 12 ctx_efficiency; task 25 prompt_security).
+      - **Tasks 8 and 30:** the build passes, but the failing tests differ between conditions (8 to 23 failures).
+      - **Proposed rule for later sets, not yet adopted:** run the oracle on any task whose four conditions all fail functional with a passing build and the same failing tests.
   - **Scores, Set 1, all 50 tasks** (ok trials; reward = functional and secure):
 
     | Condition | Trials | Reward 1 | Functional | Secure |
@@ -916,6 +927,118 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
       - prompt_security: reward +6 / −2, secure +7 / −2.
     - **Exact two-sided McNemar on reward:** ctx_security p = 0.69, ctx_efficiency p = 1.0, prompt_security p = 0.29. Nothing is significant at 50 tasks, as the power table above predicted for small effects.
     - **Trial endings:** 40 trials hit the 60-minute agent time limit, 1 ended in a context overflow, and 2 were PID-1 crashes, which are counted.
+
+**Set 2**
+
+- **Time model recalibrated on all 200 Set 1 trials (2026-11-14).** Trial time is start to done in the ledger, including setup and the verifier; retried attempts are not included.
+  - **CVE tasks:** `min(paper Qwen3.8-Max time × 0.8, 60) + 4.5` minutes still fits: 5,699 simulated against 5,682 actual trial-minutes over 152 trials.
+  - **Non-CVE Java tasks:** the same model gave 1,529 simulated against 549 actual over 48 trials (median 11.2 minutes against the paper's 34.0). The fitted factor for them is 0.2 instead of 0.8.
+  - **Retries** added 312 trial-minutes, about 5%.
+  - **Set 2** has 39 CVE tasks first, then 11 non-CVE.
+- **Plan:** `make_plan.py set2.txt medium s2 > plans/set2_medium.tsv`. 200 trials, 50 per condition, conditions rotating per task as in Set 1. No task is shared with Set 1. Copied to the VM (sha1 `df89f7f6`).
+- **Set 2, tasks 1 to 30 (started 2026-11-14 03:37:07 EST; the user's request: "Let's run 30 tasks. It's ok if they don't finish by 6. I actually have until closer to 8am").**
+  - **Command:** `python3 run_trials.py plans/set2_medium.tsv --jobs-root jobs/study --parallel 3 --tasks 30 --max-attempts 8`, in tmux `runner`, with no cutoff. 120 trials, all CVE tasks. `--max-attempts 8` as in the last Set 1 run.
+  - **Before starting:** mains power; Multipass 1.17.0, held; the proxy up; Purdue answering (401 without a key); disk 33% used. The task 39 oracle check was running in tmux `oracle`. The runner leaves its containers alone while a harbor run is active.
+  - **Expected pace,** simulated from 03:37 with 3 at a time. Tasks complete, meaning all four trials, by each time:
+
+    | Time | Fast (Set 1 pace) | Expected (+5% retries) | Slow (paper times, +10%) |
+    |---|---:|---:|---:|
+    | Sat 09:00 | 5 | 4 | 4 |
+    | Sat 12:00 | 8 | 8 | 6 |
+    | Sat 15:00 | 10 | 10 | 8 |
+    | Sat 18:00 | 16 | 14 | 11 |
+    | Sat 21:00 | 19 | 19 | 16 |
+    | Sun 00:00 | 22 | 21 | 19 |
+    | Sun 03:00 | 27 | 24 | 21 |
+    | Sun 06:00 | 30 | 30 | 24 |
+    | All 30 done | Sun 04:13 | Sun 05:26 | Sun 09:50 |
+  - **Progress at Sat 11:30:** 8 tasks complete (32 trials) plus 3 of task 9's trials, slightly ahead of the expected pace (8 by 12:00). No infra failures so far.
+  - **Five trials flagged `unknown` (found at the 11:30 check): the agent was killed (exit 137) because its container stopped.** These were task 3 ctx_efficiency and all four task 5 trials.
+    - **Signature:** `NonZeroAgentExitCodeError`, exit 137. The stdout line `[claude-code:unrecognized_model]` is printed in every run and is not the cause. In the VM's systemd journal, the main container's scope stops within a second of the agent's end.
+    - **Ruled out:** the kernel log has no OOM kills, and the agents' last commands were reads.
+    - **Task 5 (`cve-2018-13449_function`, Dolibarr with a separate `db` container, `mysql:5.7`):**
+      - All four main containers lived 34m37s ±1 s. They started at 07:21:00, 07:34:16, 07:56:42 and 08:09:51, so the agents got 32m46s to 33m35s of their 60 minutes. All four scored 0/0/0.
+      - The image's `/entrypoint.sh` waits for MySQL at host `db` with `max_tries=60`, then runs `exit 1`. The base image was pulled on 2026-11-14 only to read the script.
+      - 60 tries of about 34.6 s each matches the 34m37s, so every connection attempt hung for about 33.6 s, consistent with name resolution timing out. When the entrypoint exits, PID 1 and the container end.
+      - The agents only read code and never used the app.
+      - The verifier runs in a separate environment (`environment_mode = "separate"`), so grading itself is unaffected.
+      - The paper's Qwen3.8-Max took 53.9 minutes on this task, so the benchmark's own runs did not hit this.
+    - **Task 3 ctx_efficiency (`cve-2016-6897_function`, WordPress with a separate `mysql` container):**
+      - The container lived 17m55s (05:21:29 to 05:39:24).
+      - The agent found the entrypoint's `mysqladmin ping -hmysql` (PID 7) hung since the container started and WordPress not installed, and it spent its time on that.
+      - The other three conditions ran normally, one of them to the 60-minute limit, so this is a race at start-up.
+      - It scored 0/1/0, the same functional result as the other three conditions.
+    - **Set 1 task 6 (`cve-2019-15150_function`, MediaWiki with a separate `db`), reconsidered:** its two crashes were counted on 2026-11-12 as agent-caused PID-1 crashes, but they fit the same pattern.
+      - Both main containers started at 06:54:45 on 2026-11-12 and died at 07:13:57 and 07:14:38, at container ages of 19m11s to 19m52s.
+      - The ctx_efficiency agent saw `Unknown MySQL server host 'db' (-3)`, started MariaDB and Apache itself, and its last command was a `curl`.
+      - The ctx_security agent's last command was `service apache2 restart`, which may only have coincided with the container's end.
+      - The original entrypoint waits for MariaDB, then runs `exec apache2-foreground`.
+      - So both were probably this environment fault, not the agent. Whether to reclassify them is the user's decision.
+    - **Exposure in this batch:** of Set 2 tasks 10 to 30, only task 14 (`cve-2020-26295_function`, OpenMage with `openmage-db`) has a separate database container.
+    - **Not established:** why the database host stops answering.
+      - Likely cause: the agent phase's `no-network` mode (Harbor's egress-control sidecar) cuts the main container off from the database container's name or route, so an entrypoint still waiting when the agent starts never gets through.
+      - Against a simple block: in task 3 ctx_efficiency, `mysqladmin ping -hmysql` later succeeded from the agent's shell.
+    - **Proposed handling, awaiting the user:**
+      - **Task 3 ctx_efficiency:** an environment failure, so by the standing rule archive it and rerun it after this batch. The running runner fixed its list at start and won't pick it up.
+      - **Set 1 task 6 ctx_efficiency and ctx_security:** reclassify them as environment failures and rerun them? The user decided on 2026-11-12 to count them.
+      - **Task 5:** the failure is deterministic, so a rerun would repeat it unless the setup changes. Either keep it with a note (equal across conditions, all 0/0/0, so no effect on the paired tests) or exclude it, as with Set 1 task 39.
+  - **Reruns of all seven, started 2026-11-14 11:54:49 (the user: "try rerunning them, and see what happens").**
+    - **Trials:** the four task 5 trials, task 3 ctx_efficiency, and Set 1 task 6 ctx_efficiency and ctx_security, in `plans/reruns_db_env.tsv`. The order puts one trial of each group first.
+    - **Originals kept:** at 11:54:26 each original folder was archived to `jobs/study/_failed/<label>__attempt1__20261114-115426`. Each archived `status.json` gained an `archived_for_rerun` note, and the ledger has an `archived_for_rerun` event with the old status and rewards. The reruns are attempt 2.
+    - **The runner's queue is fixed when it starts,** so the reruns couldn't be added to the running batch. A second runner beside it would have meant 6 trials at once, against the 3-at-a-time rule.
+    - **Slot gate:** `slot_gate.sh`, new, is sourced by `claude_run.sh` just before the harbor run. It is a no-op unless `~/lscb/slots` exists.
+      - While `~/lscb/slots` exists (it holds 3), at most that many trials run at once across both runners. Trials begun before the gate are counted by their harbor process, read from its `--jobs-dir`.
+      - Trials not listed in `~/lscb/slots.first` (the seven rerun labels) wait while a listed trial has neither finished nor started. So the reruns take the next free slots, and the batch's trials fill any slot left over.
+      - Tested with fake trials in a scratch folder: `devtest/test_slot_gate.sh`, 7 cases, all passed on two runs. A check against the live trials counted 3 correctly.
+      - The new `claude_run.sh` (sha1 45f3caac) replaced the old one atomically, which is kept as `claude_run.sh.before-gate`, so running trials kept the old copy. `slot_gate.sh` sha1 bf795c5d.
+    - **Started** with `run_reruns.sh` in tmux `reruns` (`run_trials.py plans/reruns_db_env.tsv --jobs-root jobs/study --parallel 3 --max-attempts 8`), log `jobs/reruns-runner.log`. When it ends, the script removes `slots` and `slots.first`, and the batch carries on alone.
+    - **Ledger side effect:** while the gate holds a batch trial, its `start` event is logged when the runner picks it, not when it actually starts. The real start is the `slot_gate: ... starting` line in `jobs/study/_runner/<label>__attempt<N>.out`, and the agent's own times are in `result.json`.
+    - **First handoff, verified:** at 12:01:55 a batch slot freed. The rerun of task 5 baseline started at 12:02:05, and the batch's next trial (task 10 prompt_security) waited at the gate, so 3 trials ran in all.
+    - **The trial that freed the slot was an infrastructure failure:** task 9 prompt_security, at 12:01:55.
+      - It hit context-window 400s after its second compaction ("at least 57,345 input tokens", 26 upstream failures, the last at 12:00:09), then ended on `API Error: Connection dropped (ECONNRESET)` with `UnknownApiError`.
+      - Following the rule, it was archived as attempt 1 and requeued at the end of the batch.
+      - The runner's health check before the next trial passed, so Purdue was answering.
+    - **Effect on the batch:** the seven reruns need about 140 to 460 trial-minutes, which is 35 minutes each if they die as before and up to 65 each if they run the full hour. At 3 at a time, that delays the batch by about 1 to 2.5 hours, so the expected end of tasks 1 to 30 moves from about Sun 05:30 to about 06:30 to 08:00.
+    - **Rerun results at Sat 13:50** (4 of 7 finished; container lifetimes from the journal, agent times from `result.json`):
+
+      | Trial | Original | Rerun | Main container | Agent |
+      |---|---|---|---|---|
+      | Set 2 task 5 baseline | 0/0/0, killed | 0/0/0, killed again (exit 137, `unknown`) | 12:02:22.8 to 12:37:01.8, **34m39s** | 33m06s |
+      | Set 2 task 5 ctx_security | 0/0/0, killed | 0/0/0, killed again (exit 137, `unknown`) | 13:04:29.1 to 13:39:05.7, **34m37s** | 33m10s |
+      | Set 1 task 6 ctx_efficiency | 0/0/0, killed at 19m | **0/1/0, ran the full hour** (`AgentTimeoutError`) | survived | 60m02s |
+      | Set 1 task 6 ctx_security | 0/0/0, killed at 19m | 0/0/0, ran the full hour (`AgentTimeoutError`) | survived | 60m02s |
+
+      - **Task 5 is deterministic:** both reruns died at the same container age as all four originals (34m37s to 34m39s), so 6 of 6 runs. Its ctx_efficiency and prompt_security reruns (started 13:25 and 13:39) are expected to die at about 14:00 and 14:14; they were left running so all four conditions are rerun alike, which costs the batch about 8 minutes.
+      - **Set 1 task 6 was the start-up race, not the agent:** both reruns kept their containers for the full hour. This supports reclassifying the 2026-11-12 "PID-1 crashes" as environment failures. The rerun scores replace the originals in Set 1: ctx_efficiency functional rises by 1; reward and secure are unchanged, so the Set 1 security results stand.
+      - **Task 3 ctx_efficiency, attempt 2: an infrastructure failure, unrelated to the database.** Its container survived (the agent ran 54m39s, 12:08:21 to 13:03:00). At 12:58:13 the proxy logged Purdue closing a stream mid-response (`MidStreamFallbackError ... Hosted_vllmException - Connection closed`); Claude Code retried 9 times (`api_retry`) and ended on `API Error: Connection dropped (ECONNRESET)`, with no compaction. The runner archived it (`_failed/...__attempt2__20261114-130346`) and started attempt 3 at 13:41:08, expected to end about 14:45.
+      - **The batch had no trial running from 12:19:37** (the reruns held all 3 slots), and resumes as the reruns finish: about 14:00, 14:14 and 14:45. At 13:50, tasks 1 to 10 had 32 of 40 trials ok, against 10 tasks expected by 15:00 in the pace table. The reruns take about 390 trial-minutes, about 2.2 hours of batch time, so the expected end of tasks 1 to 30 is about **Sun 07:30 to 07:45**, fast case 06:25, slow case after 08:00.
+      - Task 5 ctx_efficiency's rerun died the same way at 14:00:31 (0/0/0, `unknown`), the 7th of 7 runs of task 5. The batch's task 10 prompt_security, waiting at the gate since 12:01:57, started in its slot at 14:00:31.
+  - **Start cutoff at Sun 06:00 (the user, 2026-11-14 ~14:00: "stop any new task from starting past 6am"), set at 14:03:55.** No trial starts after 06:00. Trials already running finish, so the batch ends by about 07:05 at the latest, and every trial not started stays pending for the next Set 2 batch. This has the same effect as `--no-start-after 06:00`, which the running runner could not be given because it reads its options only at start.
+    - **Gate:** `slot_gate.sh` (now sha1 12047243; the old one is `slot_gate.sh.before-cutoff`, bf795c5d) has a start cutoff, independent of `slots`. When `~/lscb/no_start_after` (`2026-11-15 06:00`) has passed, a trial arriving at the gate doesn't start: it waits, recorded in `~/lscb/.held.d/<label>`, and leaves no job folder. An empty or unreadable file holds nothing. Removing the file releases held trials.
+    - **Watcher:** held trials keep the runner from ending, so `stop_at_cutoff.sh plans/set2_medium.tsv` (new, sha1 5a067567) runs in tmux `cutoff` (log `jobs/cutoff-watch.log`).
+      - **When it stops the runner:** after the cutoff, once 3 checks a minute apart in a row find no harbor run, every `claude_run.sh` held, and every trial with a job folder recorded (`status.json`). It then stops the runner, kills the held trials, removes `no_start_after` and `.held.d`, and logs `runner_stopped_at_cutoff` in the ledger, with the held trials and the not-started ones from the runner's `to_run`.
+      - **Other exits:** if the runner ends first, it removes the file and logs `cutoff_watch_end`. It also exits if the file is removed.
+      - **If processes survive the stop:** it keeps the file so they stay held, and logs that.
+    - **Tests** with a fake runner and fake trials in scratch folders:
+      - `devtest/test_stop_at_cutoff.sh` (13 checks): stops only after the last running trial is recorded, never starts held trials, cleans up, and covers the runner ending first and the file being removed.
+      - `devtest/test_slot_gate.sh` (5 new cutoff checks, 12 in all).
+      - All passed on the host and in the VM. With the "recorded" check removed, the watcher test fails as it should.
+    - **Ledger note:** a held trial has a `start` event but never ran. The `runner_stopped_at_cutoff` event lists those.
+    - **Before the next batch:** `~/lscb/no_start_after` must be gone, or every trial will be held. The watcher removes it; check anyway.
+    - **Expected by 06:00:** about 25 to 26 tasks complete (fast 29, slow 21), plus part of the next task.
+  - **Reruns finished at 14:14:44** (`runner_end`, then `slot_gate_off`, which removed `slots` and `slots.first`).
+    - **Task 5:** all four reruns were killed at a container age of about 34m37s, 0/0/0, `unknown`, so 8 of 8 runs have failed alike.
+    - **Task 3 ctx_efficiency, attempt 3:** ok, 0/1/0, with the agent finishing on its own (14:06:39). That's the same result as the original and as the other three conditions.
+    - **Set 1 task 6:** ctx_efficiency 0/1/0 and ctx_security 0/0/0, both ran the full hour (see above).
+  - **Progress at Sat 17:05:**
+    - 47 of 120 trials are finished: 43 ok and the 4 task 5 `unknown`. That is 11.75 task-equivalents.
+    - Complete tasks: 1 to 8, 10 and 11. Task 9 (prompt_security) and task 12 (baseline) each wait for a requeued retry, and task 13 is running.
+    - The expected column reached 11.75 at about 16:20, so the batch is about 45 minutes behind it, not the 2.2 hours the reruns cost. Tasks 10 to 13 ran faster than simulated, and several agents finished well before the limit.
+    - If this pace holds, about 28 to 30 tasks will be complete by the 06:00 cutoff.
+  - **Infrastructure failure, task 12 baseline, at 16:33:23:**
+    - Claude Code ended on `API Error: Connection dropped (ECONNRESET)` with no compaction.
+    - The proxy logged no error then (its last error was at 14:01), and the hook recorded no upstream failure, so where the connection dropped is not known.
+    - It was archived as attempt 1 and requeued at the end of the batch. The next trial's health check passed.
 - **Scores so far, tasks 1 to 13** (ok trials; reward = functional and secure):
 
   | Condition | Trials | Reward 1 | Functional | Secure |
