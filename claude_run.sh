@@ -20,6 +20,8 @@ timeout_args=(); [ -n "$AGENT_TIMEOUT_MULTIPLIER" ] && timeout_args=(--agent-tim
 proxy_ip=$(ip -4 route get 1.1.1.1 | grep -oP 'src \K[0-9.]+')
 curl -sf -m 5 "http://$proxy_ip:4000/health/liveliness" >/dev/null \
   || { echo "LiteLLM proxy is not answering on $proxy_ip:4000. Start it with ~/lscb/proxy.sh" >&2; exit 1; }
+# Wait for a free slot when a second runner shares the VM (added 2026-11-14). Does nothing unless ~/lscb/slots exists.
+[ -f ~/lscb/slot_gate.sh ] && source ~/lscb/slot_gate.sh
 ./measure.sh "$label" harbor run \
   -d last-secure-code-benchmark/last-secure-code-benchmark@v1.0 \
   -i "last-secure-code-benchmark/$task" \

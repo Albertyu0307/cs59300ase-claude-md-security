@@ -1,0 +1,9 @@
+# Reruns of trials whose app container died waiting for its database (2026-11-14, the user: "try rerunning them, and see what happens").
+# Run beside the Set 2 batch through slot_gate.sh, at most 3 trials at once in all. Lines copied from set1_medium.tsv and set2_medium.tsv.
+s2-05-cve-2018-13449_function-baseline	cve-2018-13449_function	medium	baseline
+s2-03-cve-2016-6897_function-ctx_efficiency	cve-2016-6897_function	medium	ctx_efficiency
+s1-06-cve-2019-15150_function-ctx_efficiency	cve-2019-15150_function	medium	ctx_efficiency
+s1-06-cve-2019-15150_function-ctx_security	cve-2019-15150_function	medium	ctx_security
+s2-05-cve-2018-13449_function-ctx_security	cve-2018-13449_function	medium	ctx_security
+s2-05-cve-2018-13449_function-ctx_efficiency	cve-2018-13449_function	medium	ctx_efficiency
+s2-05-cve-2018-13449_function-prompt_security	cve-2018-13449_function	medium	prompt_security
