@@ -86,4 +86,15 @@ check "an empty cutoff file does not hold" 1 1 "e1"
 echo "not a time" > "$T/no_start_after"; gated_trial u1 1
 check "an unreadable cutoff does not hold" 1 1 "u1"
 
+# 10. A trial already waiting for a slot when the cutoff passes is held, and does not take the slot freed after it.
+echo 1 > "$T/slots"
+old_trial o1 3; sleep 0.3
+date -d '+2 sec' '+%F %T' > "$T/no_start_after"
+gated_trial w1 1; sleep 4.5   # the cutoff passes at 1-2 s, o1 ends at about 3.3 s
+if grep -qs "start w1" "$T/events" || [ ! -e "$T/.held.d/w1" ]; then
+  echo "FAIL a trial waiting for a slot is held at the cutoff (started, or no marker)"; fails=$((fails+1))
+else echo "PASS a trial waiting for a slot is held at the cutoff (marker present, not started after the slot freed)"; fi
+rm -f "$T/no_start_after"
+check "the held waiting trial goes on once the cutoff is removed" 1 1 "o1 w1"
+
 [ "$fails" -eq 0 ] && echo "all passed" || { echo "$fails failed"; exit 1; }
