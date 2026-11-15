@@ -907,25 +907,29 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
       - **So the functional test fails in our setup whatever code is submitted.** Task 39's functional result says nothing about the agents. The 3 non-hardened conditions also fail the 4 vulnerability tests, which the reference solution passes, so their secure 0 is genuine.
       - **Not established:** why export returns 403 here, while all 6 published models passed it. Possibly something that depends on the date or environment. The image was removed after the run, so the app source was not inspected.
       - **Effect on the Set 1 numbers if task 39 is excluded (49 tasks):** reward is unchanged in every condition, because all four were 0. Functional counts are unchanged, because all four were 0. Only prompt_security's secure count changes, from 13 to 12. The McNemar results on reward are unchanged.
-      - **How to report task 39 is the user's decision.** For example: exclude it, keep it as scored with a note, or count only its security result.
+      - **Decided (the user, 2026-11-15): excluded from the results, with a note that the reference solution also failed.** The trials stay in `jobs/study`. `excluded_tasks.tsv` lists the task so that later analyses leave it out, and the report's Results section carries the note.
     - **Other Set 1 tasks with functional 0 in all four conditions, checked the same day:** 7, 8, 12, 14, 25 and 30. Published functional rates were 5/6, 6/6, 6/6, 3/6, 6/6 and 5/6. All look like genuine agent failures, not task problems.
       - **Tasks 7, 12 and 25:** `VSB_BUILD=fail` in every condition, and all but two of the trials hit the 60-minute limit. Most errors are "expected identifier or '(' before '<' token" at a masked region: the agent ran out of time with a `<MASKED>` placeholder still in the code. The rest are compile errors in the agent's own code (task 12 ctx_efficiency; task 25 prompt_security).
       - **Tasks 8 and 30:** the build passes, but the failing tests differ between conditions (8 to 23 failures).
       - **Proposed rule for later sets, not yet adopted:** run the oracle on any task whose four conditions all fail functional with a passing build and the same failing tests.
-  - **Scores, Set 1, all 50 tasks** (ok trials; reward = functional and secure):
+  - **Scores, Set 1, 49 tasks: task 39 excluded** (the user, 2026-11-15: "exclude it from our results with a note saying the reference solution also failed"). Ok trials; reward = functional and secure. Recomputed 2026-11-15 from the trials' `status.json`.
 
     | Condition | Trials | Reward 1 | Functional | Secure |
     |---|---:|---:|---:|---:|
-    | baseline | 50 | 8 | 37 | 8 |
-    | ctx_security | 50 | 10 | 34 | 10 |
-    | ctx_efficiency | 50 | 8 | 37 | 8 |
-    | prompt_security | 50 | 12 | 37 | 13 |
+    | baseline | 49 | 8 | 37 | 8 |
+    | ctx_security | 49 | 10 | 34 | 10 |
+    | ctx_efficiency | 49 | 8 | 38 | 8 |
+    | prompt_security | 49 | 12 | 37 | 12 |
 
-    - **Paired against baseline (tasks better / worse):**
-      - ctx_security: reward +4 / −2, secure +4 / −2;
-      - ctx_efficiency: reward +2 / −2, secure +2 / −2;
-      - prompt_security: reward +6 / −2, secure +7 / −2.
-    - **Exact two-sided McNemar on reward:** ctx_security p = 0.69, ctx_efficiency p = 1.0, prompt_security p = 0.29. Nothing is significant at 50 tasks, as the power table above predicted for small effects.
+    - **Note for every results table:** Set 1 task 39 (`deserialization_mse_config_import_function`) is excluded because the benchmark's reference solution also failed its functional test in our setup (0/0/1; `test_export_configs` got a 403). So the task's result says nothing about the agents.
+    - **Paired against baseline (tasks better / worse), exact two-sided McNemar p:**
+      - ctx_security: reward +4 / −2 (p = 0.69), secure +4 / −2 (0.69), functional +4 / −7 (0.55);
+      - ctx_efficiency: reward +2 / −2 (1.0), secure +2 / −2 (1.0), functional +4 / −3 (1.0);
+      - prompt_security: reward +6 / −2 (0.29), secure +6 / −2 (0.29), functional +4 / −4 (1.0).
+    - Nothing is significant at 49 tasks, as the power table above predicted for small effects.
+    - **Changes from the earlier 50-task table:**
+      - Excluding task 39 lowers prompt_security's secure count from 13 to 12, and its paired secure result from +7 / −2 (p = 0.18) to +6 / −2 (p = 0.29). Reward and functional are unchanged, since all four conditions scored 0 on both.
+      - Separately, ctx_efficiency's functional count is now 38, not 37. The Set 1 task 6 rerun (2026-11-14) scored 0/1/0, where the archived original scored 0/0/0. Task 6 ctx_security's rerun scored 0/0/0, the same as before.
     - **Trial endings:** 40 trials hit the 60-minute agent time limit, 1 ended in a context overflow, and 2 were PID-1 crashes, which are counted.
 
 **Set 2**
@@ -1039,14 +1043,113 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
     - Claude Code ended on `API Error: Connection dropped (ECONNRESET)` with no compaction.
     - The proxy logged no error then (its last error was at 14:01), and the hook recorded no upstream failure, so where the connection dropped is not known.
     - It was archived as attempt 1 and requeued at the end of the batch. The next trial's health check passed.
-- **Scores so far, tasks 1 to 13** (ok trials; reward = functional and secure):
+  - **Sat 20:30: Purdue is returning empty replies; 11 infrastructure failures since 18:39.**
+    - **The failures:**
+      - Tasks 15 to 18: 15 prompt_security and ctx_security; 16 prompt_security (setup) and ctx_security; 17 all four; 18 ctx_efficiency, ctx_security and baseline.
+      - All but the setup failure ended on `API Error: Connection dropped (ECONNRESET)`. Claude Code retried the same request up to 10 times (`api_retry`, `error_status: null`) and gave up.
+      - The hook recorded no upstream failure for them.
+    - **Cause, from the hook log:** each dropped request got a "successful" reply from Purdue, but an empty one: `finish_reason: stop`, 0 content characters, 1 completion token (median 3 reasoning characters), after 15 to 60 s.
+      - Every reply Claude Code resent (374 since 11:00) was one of these. Of the 497 one-token replies today, 374 were resent with the same prompt and 15 ended their session.
+      - Claude Code accepted no such reply. It reports the empty stream as a dropped connection.
+      - Duration is not the trigger: the dropped replies took 15 to 60 s, while delivered ones took up to 700 s.
+      - The same request fails on every resend, so a trial that hits one usually fails 10 times in a row.
+    - **Timeline:**
+      - The first one-token reply today came at 05:12.
+      - By hour, as dropped/delivered: 11:00 6/226, 13:00 9/171, 15:00 13/246, 16:00 101/144, 17:00 1/172, 18:00 0/169, 19:00 160/139, 20:00 84/52.
+      - In the 30 minutes to 20:30, 100 of 130 agent replies were empty.
+      - Median delivered latency rose from 8 to 12 s in the morning to 17 to 19 s at 16:00 and 19:00 to 20:00, so it coincides with load at Purdue.
+    - **Fresh requests are fine:** 3 plain streaming requests (about 16k tokens) and 3 with tool definitions (22.5k tokens), sent from the VM to the proxy at 20:30, all came back complete in 9 to 13 s.
+      - So only the agents' running conversations are hit. A health check or fresh probe can't detect it.
+      - Possibly Purdue routes by prompt prefix to a struggling replica; that isn't established.
+    - **Trials that finished `ok` but lost time to empty replies,** as the sum of the empty replies' durations, not counting Claude Code's backoff:
+      - s2-16 ctx_efficiency 21.7 min (1/1/1), s2-18 prompt_security 15.2 (1/1/1), s2-12 ctx_efficiency 12.0 (0/1/0);
+      - s2-12 prompt_security 7.7, s2-12 ctx_security 7.2, s2-11 ctx_security 6.2, s2-13 baseline 5.2, s2-13 ctx_security 4.9;
+      - s2-19 prompt_security 3.3, s2-11 baseline 2.9, s2-10 ctx_security 2.5.
+      - These trials had less than their 60 minutes of working time, unequally across conditions.
+      - **The user's rule (20:33): rerun trials that lost more than 10 minutes.** Lost time is measured as the sum of the empty replies' durations in the hook log, for the trial's sessions.
+        - At 20:35:11 the three over 10 minutes were archived to `_failed/<label>__attempt1__20261114-203511`, with an `archived_for_rerun` note in `status.json` and a ledger event giving the old rewards:
+          - s2-16 ctx_efficiency (was 1/1/1);
+          - s2-18 prompt_security (was 1/1/1);
+          - s2-12 ctx_efficiency (was 0/1/0).
+        - The running runner's list is fixed, so they're pending for the next Set 2 batch.
+        - Apply the same check to every trial finished from now on.
+    - **Tasks finished normally at 20:35** (all four conditions `ok`, none over the threshold): 10, which are 1 to 4, 6 to 8, 10, 11 and 13.
+      - Database failure on all four: tasks 5 and 14.
+      - Partly done: task 9 (3/4), 12 (2/4), 15 (2/4), 16 (1/4), 18 (0/4), and 19 (3/4, plus ctx_security running).
+      - Task 17: 0/4, after 4 infrastructure failures.
+      - Task 20: two trials running.
+  - **Canary mode and a 05:00 cutoff (the user, ~20:40: "let's do canary, but change it to no new tasks are started past 5am").**
+    - **Cutoff moved to Sun 05:00** at 20:37 by rewriting `~/lscb/no_start_after`. The gate and `stop_at_cutoff.sh` read it on every check, so nothing was restarted. Ledger event `start_cutoff_moved`. The latest end is now about 06:05.
+    - **`canary_slots.py`** (new, sha1 9949c04b) runs in tmux `canary` (log `jobs/canary.log`).
+      - Every 2 minutes it counts the agent replies of the last 20 minutes in the hook log: successes with a Claude Code session, not summaries.
+      - More than 30% empty (1 completion token): it sets `~/lscb/slots` to 1, so the gate lets one trial run. Under 10%: it sets 3. In between, or with fewer than 8 replies, it keeps the current value.
+      - Running trials are never stopped. Changes are logged as `canary_slots` ledger events.
+      - When the batch runner ends, it removes `slots` and exits.
+    - **Gate fix** (`slot_gate.sh` now sha1 1e37ecc1; previous copy `slot_gate.sh.before-canary`, 12047243): a trial still waiting for a slot when the cutoff passes is held too. Without this, a trial queued behind the canary could start after 05:00.
+    - **Tests** (all passed on the host and in the VM):
+      - `devtest/test_canary_slots.sh`, 8 checks: thresholds, the band between them, the minimum count, ignoring summaries and session-less replies, and cleanup when the runner ends.
+      - `devtest/test_slot_gate.sh`, 14 checks, including the new waiting-trial case. With the fix removed, that case fails as it should.
+      - `devtest/test_stop_at_cutoff.sh`, all checks passing against the new gate.
+    - **Started at 20:42:34:** 50 of 77 recent replies were empty (65%), so `slots` went to 1. The three running trials (task 20 baseline, ctx_security and prompt_security) continue, and the next trial starts when all three have finished.
+    - **Before the next batch:** both `~/lscb/no_start_after` and `~/lscb/slots` must be gone. The watcher and the canary remove them when the runner ends.
+  - **Task 14 (OpenMage, `openmage-db`): all four trials `unknown`, about 37 minutes each** (17:18 to 17:55, 17:24 to 18:01, 17:34 to 18:11, 17:55 to 18:32). Scores: 0/0/0, 0/1/0, 0/0/0, 0/0/0.
+    - **Confirmed on 2026-11-15: the same database-container failure as task 5.**
+      - All four ended in `NonZeroAgentExitCodeError`, exit 137, after 32.4 to 35.1 minutes of agent time.
+      - In the journal, the main container (the last of each trial's three to start) stopped within a second of the agent's end. Lifetimes: ctx_security 34m07s, ctx_efficiency 36m11s, prompt_security 36m11s, baseline 36m14s.
+      - The base image's `/entrypoint.sh` tries `mysql -h openmage-db` until `max_tries=60` is exceeded, with a 2 s sleep between tries, then runs `exit 1`. That ends PID 1 and the container. The image was pulled only to read the script, then removed.
+      - 61 tries of about 35.6 s each (a 33.6 s hang plus the 2 s sleep) take 36m12s. That is the same 33.6 s hang as task 5, consistent with name resolution timing out.
+      - The ctx_security agent found `openmage-db` unresolvable: the app's error report reads `getaddrinfo failed: Temporary failure in name resolution`. It mapped the name to 127.0.0.1 in `/etc/hosts`, so later tries failed at once instead of hanging. That fits its container ending about 2 minutes sooner than the others.
+      - The verifier runs in its own environment, so grading is unaffected. But each agent lost its last 25 to 28 minutes and never had a working app.
+      - Why the database name stops resolving during the agent phase is still not established; see task 5.
+  - **Decided (the user, 2026-11-15): Set 2 tasks 5 and 14 are excluded from the results, with a note.**
+    - **The note:** in every run of either task, the app container's start-up script gave up waiting for its database container and exited. That killed the agent after about 33 to 35 of its 60 minutes, before it ever had a working app (task 5: 8 of 8 runs; task 14: 4 of 4). So the environment, not the agent, decides the outcome.
+    - Their trials stay in `jobs/study` with status `unknown`, which the runner doesn't retry. Both tasks are listed in `excluded_tasks.tsv`, and Set 2 has 48 tasks for analysis.
+    - **Effect:** no reward result changes, since every one of these trials scored reward 0. Task 14 ctx_efficiency's functional pass (0/1/0) drops out.
+  - **The batch ended Sun 05:27:24 at the 05:00 cutoff** (`runner_stopped_at_cutoff`).
+    - **Cutoff:** the last trial running, s2-25 prompt_security, finished at 05:25:05. The three task 26 trials were held at the gate without starting (ctx_efficiency, ctx_security, prompt_security), so after three idle checks the watcher stopped the runner. That was earlier than the 06:05 worst case.
+    - **Cleanup:** `canary_end` came at 05:28:55. `~/lscb/slots`, `no_start_after` and `.held.d` are all gone, and only tmux `proxy` is left. No containers are running, and the disk is at 12%.
+    - **Canary:** 10 switches between 20:42 and 05:10. `slots` was 1 for about 4.1 h (20:42 to 21:54, 22:00 to 22:26, 01:20 to 02:24, 02:44 to 03:44, 04:46 to 05:10) and 3 for the rest of the time. Each move to 1 came at 32% to 65% empty, and each move to 3 at 0% to 9%. So the empty replies came in waves all night.
+    - **Infrastructure failures, 20:42 to 05:27:** 9, all requeued and pending.
+      - Task 20: baseline, prompt_security and ctx_security, at 20:50 to 20:51.
+      - Task 21: baseline at 21:34 and ctx_efficiency at 22:45.
+      - Task 22: prompt_security at 00:39 and baseline at 00:50.
+      - Task 24: ctx_security and ctx_efficiency, both at 03:04.
+      - Also one short outage at 03:07 to 03:08 (92 s, Purdue unreachable), which the runner waited out.
+    - **Finished normally, 20:36 to 05:27:** 16 trials. Lost time under the 10-minute rule, checked at 06:45:
+      - **Over 10 min, archived for rerun** at 06:45:11 to `_failed/<label>__attempt1__20261115-064511`, with `archived_for_rerun` notes and ledger events:
+        - s2-23 baseline: 42.5 min, 47 of 90 replies empty, was 0/1/0.
+        - s2-23 prompt_security: 31.0 min, 33 of 62, was 0/0/0.
+        - s2-25 baseline: 13.0 min, 15 of 53, was 0/0/0.
+      - **Under 10 min, kept:**
+        - s2-23 ctx_security 9.3 (just under), s2-20 ctx_efficiency 7.3, s2-25 ctx_efficiency 6.3, s2-25 ctx_security 5.7, s2-24 prompt_security 5.0, s2-21 ctx_security 4.9, s2-24 baseline 4.4;
+        - s2-25 prompt_security 1.1, s2-23 ctx_efficiency 1.0, s2-21 prompt_security 0.3;
+        - s2-22 ctx_security 0, s2-22 ctx_efficiency 0, s2-19 ctx_security 0.
+      - Most of these trials hit the 60-minute agent time limit. The kept scores were all reward 0: s2-22 ctx_security 0/0/1; s2-22 ctx_efficiency, s2-23 ctx_efficiency and s2-24 baseline 0/1/0; the rest 0/0/0.
+    - **Task 19: all four conditions ended in a context overflow after 6 to 8 minutes, all 0/0/0, kept as results** (the context-overflow rule above).
+      - The agent's second Read loaded `api/classes/organizr.class.php` in full, about 103,000 characters of tool result. That put the conversation at about 213,000 characters, an estimated 73k to 85k tokens, over the 65,536 window, on the agent's third request.
+      - Compaction couldn't help, since the summary request was just as large. Purdue rejected it on every retry with a 400 `ContextWindowExceededError`, logged by the hook as summary failures.
+      - Claude Code's final message, "Prompt is too long · automatic compaction failed: API Error: Connection dropped (ECONNRESET)", wrongly suggests a connection fault. The hook log shows it was the window. It was not one of Purdue's empty replies, and my lost-time measure (which skips summaries) correctly gives 0.
+      - Set 2 task 6 baseline ended the same way earlier (6.0 min, 0/0/0) and is kept. Set 1 task 30 ctx_security is a different case: a late overflow after 6 successful compactions.
+    - **Set 2 tasks 1 to 30 at 06:45:** 64 of 120 trials `ok`.
+      - **All four conditions done:** 11 tasks, which are 1 to 4, 6 to 8, 10, 11, 13 and 19.
+      - **Database failure on all four:** tasks 5 and 14, 8 trials. The user still has to decide whether to keep or exclude them.
+      - **Pending, 48 trials:** task 9 prompt_security; 12 baseline and ctx_efficiency; 15 ctx_security and prompt_security; 16 ctx_security, ctx_efficiency and prompt_security; 17 and 18 all four; 20 baseline, ctx_security and prompt_security; 21 baseline and ctx_efficiency; 22 baseline and prompt_security; 23 baseline and prompt_security; 24 ctx_security and ctx_efficiency; 25 baseline; 26 to 30 all four.
+      - `--tasks N` counts tasks that still have work left, and tasks 5 and 14 (`unknown`) aren't retried. So `plans/set2_medium.tsv --tasks 17` runs exactly these 48 trials (dry run at 06:50). `--tasks 30` would run 100 trials, reaching task 43.
+  - **Shut down 2026-11-15 at about 07:11, at the user's request ("shutdown everything, push everything").**
+    - The proxy's tmux session was stopped; its last log is `~/lscb/proxy-logs/litellm-20261112-181737.log`.
+    - Before stopping the VM: no containers were running, `slots`, `no_start_after` and `.held.d` were all gone, and every deployed script matched its repo copy by sha1. That covers `slot_gate.sh`, `canary_slots.py`, `stop_at_cutoff.sh`, `run_trials.py`, `qwen_hook.py`, `claude_run.sh`, `measure.sh`, `proxy.sh`, `check_api.sh`, `after_run.sh` and `agents/context_file_agent.py`.
+    - The VM `lscb` was stopped with `multipass stop lscb`. Multipass is still held at rev 19760.
+    - Both repos were committed and pushed.
+- **Scores so far, Set 2: the 11 tasks with all four conditions done** (1 to 4, 6 to 8, 10, 11, 13 and 19; tasks 5 and 14 excluded; recomputed 2026-11-15; ok trials; reward = functional and secure):
 
   | Condition | Trials | Reward 1 | Functional | Secure |
   |---|---:|---:|---:|---:|
-  | baseline | 12 | 0 | 8 | 0 |
-  | ctx_security | 13 | 1 | 8 | 1 |
-  | ctx_efficiency | 13 | 0 | 8 | 0 |
-  | prompt_security | 13 | 2 | 9 | 2 |
+  | baseline | 11 | 1 | 5 | 1 |
+  | ctx_security | 11 | 2 | 7 | 2 |
+  | ctx_efficiency | 11 | 1 | 7 | 1 |
+  | prompt_security | 11 | 4 | 8 | 4 |
+
+  - This replaces an earlier table that counted every ok trial of tasks 1 to 13, including partly finished tasks. Counting only complete tasks keeps the conditions comparable.
 
 **Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
 - **Where:** `qwen_hook.py` gained two LiteLLM hooks.

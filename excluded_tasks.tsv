@@ -1,0 +1,5 @@
+# Tasks left out of the study's results. Their trials stay in jobs/study; every analysis must skip them.
+set	task_no	task	decided	reason
+1	39	deserialization_mse_config_import_function	2026-11-15	the benchmark's reference solution also fails the functional test in our setup (0/0/1: test_export_configs gets 403), so the result says nothing about the agents
+2	5	cve-2018-13449_function	2026-11-15	in every run the app container's start-up script gave up waiting for its database container and exited, killing the agent after about 33 to 35 of its 60 minutes, so the environment decides the outcome
+2	14	cve-2020-26295_function	2026-11-15	in every run the app container's start-up script gave up waiting for its database container and exited, killing the agent after about 33 to 35 of its 60 minutes, so the environment decides the outcome
