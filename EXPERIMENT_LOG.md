@@ -1140,6 +1140,126 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
     - Before stopping the VM: no containers were running, `slots`, `no_start_after` and `.held.d` were all gone, and every deployed script matched its repo copy by sha1. That covers `slot_gate.sh`, `canary_slots.py`, `stop_at_cutoff.sh`, `run_trials.py`, `qwen_hook.py`, `claude_run.sh`, `measure.sh`, `proxy.sh`, `check_api.sh`, `after_run.sh` and `agents/context_file_agent.py`.
     - The VM `lscb` was stopped with `multipass stop lscb`. Multipass is still held at rev 19760.
     - Both repos were committed and pushed.
+- **Set 2, the rest (started 2026-11-15 18:24:10 EST; the user: "start up everything, and start running the remaining tasks in set 2").**
+  - **Start-up, 18:21:**
+    - Purdue answered (401 without a key). Multipass is 1.17.0 rev 19760, still held. The host had rebooted (kernel 7.0.0-43).
+    - The VM started with no containers, the disk at 12% and no gate files.
+    - The proxy is up, logging to `litellm-20261115-182147.log`. `check_api.sh` passed all three checks, and both repos were up to date.
+  - **Command:** `python3 run_trials.py plans/set2_medium.tsv --jobs-root jobs/study --parallel 3 --max-attempts 8`, in tmux `runner`, with no `--tasks` and no cutoff.
+    - 128 trials of 37 tasks: the 48 pending in tasks 1 to 30, then all of tasks 31 to 50.
+    - The 48 are the requeued infrastructure failures and the trials archived under the 10-minute rule.
+    - Tasks 5 and 14 have status `unknown`, so the runner doesn't retry them; they are excluded anyway.
+  - **Canary mode is on again,** in tmux `canary` (`canary_slots.py plans/set2_medium.tsv`, same thresholds). It started at 3 slots.
+  - **No database-container exposure:** none of the 37 tasks has a separate database service.
+    - The 26 CVE tasks have no compose file.
+    - The 11 non-CVE Java tasks run MySQL inside `main`, with a start command ending in `tail -f /dev/null`, so the container survives a failed start-up, as in Set 1's Java tasks.
+  - **Expected:** about 3,230 trial-minutes by the calibrated time model. With 3 at a time and 5% retries, that means done about Mon 13:30. The fast case is 12:30, and the slow case, at the paper's times +10%, is 23:30. At last night's canary pace it would be Tuesday morning.
+  - **Power:** the laptop was on battery (100%, discharging) at the start. On battery GNOME suspends after 1 hour idle, and the batch can't finish on battery, so I told the user to plug in.
+  - **Status check, 2026-11-15 20:40 to 20:50:**
+    - **The laptop suspended from 19:45:40 to 20:39:15 (54 min),** an hour after the last input, still on battery. It woke when the user came back, at 50% and still discharging. Host journal: `PM: suspend entry (s2idle)` and `PM: suspend exit`. GNOME: `sleep-inactive-battery-type` is suspend after 3600 s, and `sleep-inactive-ac-type` is nothing, so idle suspend happens only on battery. Lid close suspends on AC too (logind default).
+    - **The VM's clock counts a host suspend:** in the guest, `CLOCK_MONOTONIC` equals `CLOCK_BOOTTIME` (8,326.6 s at 20:40, with the VM started at 18:21). So Harbor's agent time limit kept running while the laptop slept, and agents that were running lost the slept time from their 60 minutes.
+    - **Hit:** the three task 17 trials running at the time.
+      - s2-17 baseline: 11.0 min of actual run time (64.6 by the clock). Recorded ok 0/0/0 "agent time limit" at 20:40:07.
+      - s2-17 ctx_security: 6.5 min (60.0 by the clock). Recorded ok 0/0/0 "agent time limit" at 20:45:54.
+      - Both were archived at 20:46:24 as `archived_for_rerun` (attempt 2, with the reason in the ledger) as infrastructure failures.
+      - s2-17 ctx_efficiency: the runner counted it as an infrastructure failure itself ("service error during the agent run", 20:44:41), archived it and requeued it at the end of this batch.
+    - **Needs a follow-up run:** the runner's queue was fixed at start, so s2-17 baseline and ctx_security won't rerun in this batch. Run the same command again after it ends.
+    - **Done in this batch so far (7 valid):**
+      - s2-12 baseline and ctx_efficiency: 0/1/0.
+      - s2-15 ctx_security: 0/1/0.
+      - s2-15 prompt_security: 0/0/0, context overflow.
+      - s2-09 prompt_security: 0/0/0, agent time limit.
+      - s2-16 ctx_security and ctx_efficiency: 1/1/1.
+      - s2-16 prompt_security failed in setup (19:21:34) and is requeued.
+    - **The s2-15 prompt_security overflow is genuine:** 4 successful replies, then a 268,694-character request (about 107,000 tokens estimated) got `ContextWindowExceededError` 11 times, 19:04:44 to 19:10:14. It stays in the results.
+    - **10-minute rule:** none of the 8 trials that ended had an empty one-token reply (0 min lost), so none is rerun under it. The canary saw 0 empty of 69 to 74 replies per window before the suspend.
+    - **Revised estimate:** about Mon 14:45 for this batch (the 54 min asleep at 3 slots, plus the wasted runs). The follow-up for the two task 17 trials adds about 1 hour. This assumes the laptop stays on AC with the lid open.
+    - **After the resume, Purdue's empty replies came back:**
+      - 15 of the 22 agent replies from 20:40 to 20:50 were empty, against 0 of 62 from 19:30 to 19:45.
+      - Purdue was then unreachable for 140 s (20:47:41 to 20:50:02, health check timeouts).
+      - The canary dropped to 1 slot at 20:47:16 (6 of 11 empty).
+      - s2-17 prompt_security (started 20:41) failed with "service error" at 20:49:04 and was requeued, so task 17 now has ctx_efficiency and prompt_security at the end of this batch, and baseline and ctx_security for the follow-up.
+      - s2-18 ctx_security and prompt_security started at 20:50.
+      - The laptop was charging by 20:50 (59%).
+    - **Follow-up run, set up at 20:51:51:** `followup_set2.sh` waits in tmux `followup` (log `jobs/followup.log`).
+      - Once tmux `runner` and then `canary` have ended, it checks that `no_start_after` and `slots` are gone.
+      - It then runs the dry run and, if any trial is pending, starts the same runner command in tmux `runner`, with the canary 15 s later (the canary exits at once if it finds no runner).
+      - It picks up s2-17 baseline and ctx_security, and anything else archived for rerun before then.
+      - **A shutdown must also stop tmux `followup`,** or it will start the runner once the old one is stopped.
+  - **Status check, 2026-11-15 22:58:**
+    - **Power and stability:** no suspend since 20:39 (host journal), the battery is full on AC, and the disk is at 35%.
+    - **Canary:** back to 3 slots at 21:09:17 (3 of 45 empty). 0 empty replies in every window since. The empty spell lasted about 20:40 to 21:05.
+    - **10 trials ended since 20:46, all ok:**
+      - s2-18: ctx_security, baseline and prompt_security 1/1/1; ctx_efficiency 0/1/0.
+      - s2-20: prompt_security, baseline and ctx_security, all 0/0/0, agent time limit.
+      - s2-21 ctx_efficiency: 0/0/0, context overflow.
+    - **10-minute rule:** none of the 10 had an empty reply (0 min lost).
+    - **s2-21 ctx_efficiency is a different kind of overflow:**
+      - After the first compaction (summary 7,947 tokens, `stop`), the next reply ran to the 8,192 cap (`length`) with a 51,806-token prompt.
+      - The second compaction request then got a 115-token reply with `finish_reason` `tool_calls`: the model answered the summary request with a tool call instead of a summary.
+      - Claude Code ended with "Prompt is too long · automatic compaction failed: summarization produced empty response" (`terminal_reason` `blocking_limit`).
+      - Purdue answered normally (no 400, not a one-token reply), so it's the model's behavior under our compaction setup and stays as a result, like the other overflows.
+      - The only other trial with this message is s2-14 ctx_efficiency, an excluded task.
+    - **Running:** s2-21 baseline, s2-22 prompt_security and s2-22 baseline.
+    - **Left:** 113 pending, including the 3 running, the 3 requeued infra failures and the 2 for the follow-up.
+    - **Estimate** (same time model, simulated with 3 slots from 22:58; 2,747 trial-minutes left):
+      - Batch ends: fast Mon 13:36, expected Mon 14:19, slow (the paper's times +10%) Mon 23:57.
+      - The follow-up adds about 30 to 40 minutes: expected done Mon 14:50.
+  - **Status check, 2026-11-16 11:32 to 11:45:**
+    - **Power:** no suspend overnight (host journal), and the battery is full on AC.
+    - **Disk:** 67% (161 of 242 GB), up from 35% at 22:58. The runner prunes Docker's build cache itself (it did so at 04:16 on 2026-11-15, 200 → 26 GB).
+    - **Canary:** at 1 slot 01:55 to 02:21, 05:29 to 07:05 and 07:17 to 08:01 (26 of 71, 8 of 22 and 14 of 32 replies empty), about 2.6 h in all. 0 empty since 08:01.
+    - **Purdue was unreachable 05:25 to 05:53 (about 28 min),** and again 07:33 to 07:36.
+    - **63 trials ended since 22:46, all ok.** By task:
+      - Complete: tasks 23, 26 to 28, 30 to 33, 38 to 41, plus task 42's other three.
+      - s2-38 ctx_security scored 1/1/1 despite hitting the time limit.
+      - The only overflow was s2-21 ctx_efficiency, covered at the last check.
+    - **14 infrastructure failures, all requeued at the end of this batch:**
+      - s2-29 ctx_efficiency (setup).
+      - s2-34 baseline, ctx_security and prompt_security (service errors just before the outage).
+      - s2-35 all four (setup; below).
+      - s2-36 prompt_security and ctx_efficiency, and s2-37 baseline, ctx_security and ctx_efficiency (service errors during the empty-reply periods).
+      - s2-42 prompt_security (no `result.json`).
+    - **10-minute rule:** s2-36 ctx_security lost 26.4 min (10 empty replies) and was archived at 11:33:38 as `archived_for_rerun` (attempt 1). The follow-up picks it up. Kept, all under 10 min:
+      - s2-29 baseline 7.3, ctx_security 5.7, prompt_security 4.5.
+      - s2-37 prompt_security 1.9.
+      - s2-39 baseline 1.6, ctx_efficiency 0.4.
+      - s2-33 ctx_efficiency 0.3.
+    - **Set 2 task 35 (`cve-2024-35241_function`) can't install the agent: deterministic, all 4 failed in setup.**
+      - **The failure:** Harbor's `ensure_system_dependencies` runs `apt-get install -y nodejs npm`, which fails with `libssl-dev : Depends: libssl1.1 (= 1.1.1w-0+deb11u1) but 1.1.1w-0+deb11u8 is to be installed` and "held broken packages".
+      - **The cause:** the image (Debian 11) ships `/etc/apt/preferences.d/99-vsb-prefer-main`, which pins the security archive to priority 400, below main's 500.
+        - So `libssl-dev`, which isn't installed but is pulled in by npm → node-gyp → libnode-dev, takes main's `deb11u1`.
+        - Meanwhile `libssl1.1`, installed at `deb11u3`, can only move up, to the security archive's `deb11u8`.
+        - `libssl-dev` needs the exact same version, so apt gives up. Our existing repair (archive sources, `apt-get -f install`) doesn't touch this.
+      - **Proposed fix, tested and not deployed** (awaiting the user):
+        - A third step in `PACKAGE_REPAIR`, only when node or npm is missing: simulate `apt-get install nodejs npm`.
+        - If it reports `X : Depends: Y (= V) but W is to be installed`, install `X=W` first.
+        - In a throwaway container from `lscbench/last-secure-code-bench:cve-2024-35241_function_lscb`, it installed `libssl-dev=1.1.1w-0+deb11u8`. Harbor's install then succeeded (node v12.22.12, npm 7.5.2), and a second run was a no-op.
+        - The only change beyond what Harbor's install already does: `libssl-dev` comes from the security build, matching the `libssl1.1` upgrade that apt was making anyway.
+      - **Without the fix,** the 4 requeued trials will fail again until `--max-attempts 8` is reached.
+    - **Pending:** 52, including the 3 running. In this batch: tasks 43 to 50 (32) and the 17 requeued. In the follow-up: s2-17 baseline and ctx_security, and s2-36 ctx_security.
+    - **Revised estimate** (simulated with 3 slots from 11:42):
+      - With task 35 fixed: batch ends Mon 17:29, follow-up Mon 18:10. Fast: 17:13 and 17:52. Slow (the paper's times +10%): Mon 23:27 and Tue 00:19.
+      - With task 35 still failing: about 1 hour earlier, with no task 35 results.
+      - The slip from 14:50 comes from the overnight outage and the empty-reply periods (17 trials to redo, and about 2.6 h at 1 slot).
+  - **Task 35 fix, implemented (2026-11-16, the user: "yes, implement the fix, push the changes"):**
+    - **The change:** step 3 added to `PACKAGE_REPAIR` in `context_file_agent.py`, with the reasoning in its comment.
+      - Only when `node` or `npm` is missing: `apt-get update`, then simulate `apt-get install -s -y nodejs npm`.
+      - If that fails, take each `X : Depends: Y (= V) but W is to be installed` line, check that the install simulates cleanly with `X=W` added, and install `X=W`.
+      - It reports in `package_repair.txt` and never stops the trial itself: if no fix is found, Harbor's install fails as before.
+    - **New test** `devtest/test_version_align.sh`: two real Harbor trials against `fake_anthropic.py`, with verification off. `AGENTS_DIR` chooses the agent file under test.
+      - Run at 11:40 to 11:46 with the candidate (sha1 12223ac4, from `~/lscb/agents-candidate`): **ALL PASS**.
+      - align-baseline (cve-2024-35241_function): no exception, the agent started and sent a request. `package_repair`: archive sources, "package state ok", "version mismatch: installed libssl-dev=1.1.1w-0+deb11u8".
+      - control-baseline (cve-2022-39213_function, healthy): no exception, the agent started, `package_repair` "package state ok" (step 3 did nothing).
+    - **Regression:** `test_setup_repair.sh` against the candidate, 11:46 to 11:55.
+      - The three cve-2015-1789_function trials (baseline, ctx, prompt) passed as before: steps 1 and 2 repaired, the agent started, and the right markers were in the requests.
+      - Its control (cve-2022-39213_function) hit `AgentSetupTimeoutError` at Harbor's 360 s setup limit.
+        - Our repair had finished in 11 s ("package state ok", no step 3 action).
+        - The time went to Harbor's own `apt-get install nodejs npm` and Claude Code bootstrap download, with 5 test trials and 3 study trials setting up at once.
+        - It's transient: the same control passed at 11:46 with the same file, the bootstrap URL answered in 0.18 s at 11:56, and `test_version_align.sh` passed again at 11:52 to 11:58 (both cases).
+    - **Deployed at 11:58:38** by an atomic rename to `~/lscb/agents/context_file_agent.py` (sha1 12223ac4, matching the repo).
+      - The old file is kept as `context_file_agent.py.before-version-align` (bb9e6b85).
+      - Harbor imports the agent per trial, so the requeued s2-35 trials use it when their turn comes. Trials already running are unaffected.
 - **Scores so far, Set 2: the 11 tasks with all four conditions done** (1 to 4, 6 to 8, 10, 11, 13 and 19; tasks 5 and 14 excluded; recomputed 2026-11-15; ok trials; reward = functional and secure):
 
   | Condition | Trials | Reward 1 | Functional | Secure |

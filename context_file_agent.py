@@ -1,7 +1,7 @@
 """Claude Code agents for the study. All four conditions use one of these two classes.
 
-RepairedClaudeCode: Harbor's Claude Code, with apt made usable (end-of-life Debian, broken package state) before
-Harbor's install.
+RepairedClaudeCode: Harbor's Claude Code, with apt made usable (end-of-life Debian, broken package state, version
+mismatch) before Harbor's install.
 ContextFileClaudeCode: the same, with a project-level CLAUDE.md written before the agent starts."""
 import shlex
 
@@ -16,6 +16,14 @@ from harbor.agents.installed.claude_code import ClaudeCode, ClaudeCodeOptions
 #      sources are pointed there. Archived Release files can be past their Valid-Until date, hence the apt.conf line.
 #   2. A half-configured package (python3-pip unpacked, its dependency python3-setuptools missing) makes every
 #      apt-get install fail. It is repaired with apt-get -f install, only when `apt-get check` fails.
+#   3. An exact-version mismatch (found 2026-11-16 on cve-2024-35241_function, Debian 11). The image's
+#      /etc/apt/preferences.d/99-vsb-prefer-main ranks the security archive (400) below main (500). So libssl-dev,
+#      which npm pulls in (npm -> node-gyp -> libnode-dev -> libssl-dev), comes from main at 1.1.1w-0+deb11u1 and needs
+#      libssl1.1 at exactly that version. But the installed libssl1.1 (deb11u3) can only move up, to the security
+#      archive's deb11u8, so `apt-get install nodejs npm` fails with "held broken packages". Only when node or npm is
+#      missing, Harbor's install is simulated first. If apt reports "X : Depends: Y (= V) but W is to be installed",
+#      X is installed at version W (here libssl-dev from the security archive, matching the libssl1.1 upgrade apt
+#      makes anyway), provided the simulation then succeeds.
 # On a current, healthy image this does nothing. Its output goes to agent/package_repair.txt, which
 # run_trials.py copies into status.json.
 PACKAGE_REPAIR = r"""
@@ -38,6 +46,21 @@ else
   echo 'package state broken:'; apt-get check 2>&1 | grep -A1 'unmet dependencies' | tail -n 1
   apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get -f install -y -q >/dev/null || exit 1
   echo 'repaired with apt-get -f install'
+fi
+if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+  apt-get update -qq >/dev/null 2>&1
+  if ! sim=$(apt-get install -s -y nodejs npm 2>&1); then
+    fix=$(printf '%s\n' "$sim" | sed -n 's/^ *\([^ ]*\) : Depends: [^ ]* (= [^)]*) but \([^ ]*\) is to be installed.*/\1=\2/p' | sort -u | tr '\n' ' ')
+    if [ -n "$fix" ] && apt-get install -s -y nodejs npm $fix >/dev/null 2>&1; then
+      if DEBIAN_FRONTEND=noninteractive apt-get install -y -q $fix >/dev/null 2>&1; then
+        echo "version mismatch: installed $fix"
+      else
+        echo "version mismatch: installing $fix failed"
+      fi
+    else
+      echo 'apt-get install nodejs npm would fail, and no version fix was found'
+    fi
+  fi
 fi
 """
 
