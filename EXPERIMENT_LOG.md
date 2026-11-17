@@ -1592,6 +1592,33 @@ Final report edits, 2026-11-11 evening, not yet committed. **Both are marked `\T
   - Both are red with `\TODO`s, making four `\TODO`s in all.
   - Still 6 pages, no errors.
 
+Final report edits, 2026-11-16 evening (the user: "create a macro called \Claude, which displays the text in blue. summarize the results so far concisely, and write it into the report ... Create a results section at the end ... Then, go through the report, and verify that everything written is correct and consistent with the experiments. Wrap anything that's wrong in \TODO"). Not yet committed.
+- **New `\Claude` macro** in the preamble, after `\TODO`: blue text, robust like `\changed`. Everything Claude wrote is wrapped in it.
+- **New Results section** (section 5, after Expected Findings), replacing the commented placeholder; its notes on the excluded tasks are kept as comments.
+  - **The text:** the two exclusion notes (Set 1 task 39; Set 2 tasks 5 and 14) and the rerun rule; Table 2 (functional, secure and both per condition on the 97 tasks); one paragraph each for RQ1 to RQ4; run endings; significance.
+  - **New numbers,** computed 2026-11-16 from `status.json` and the ledger:
+    - RQ4, reminder in prompt against reminder in file: both +6 / −6 (p = 1.0), secure +7 / −7 (1.0), functional +9 / −7 (0.80).
+    - Published Qwen3.8-Max on the same 97 function-level tasks (`catalog.json`): functional 95.9%, secure 25.8%, both 24.7%. All six models: 93.3%, 23.0%, 22.5%.
+    - Run endings on the 388 runs: 101 at the time limit (baseline 20, ctx_security 28, ctx_efficiency 24, prompt_security 29), 8 context overflows (2 per condition), 279 normal.
+    - Of the 112 runs failing the functional suite, 81 hit the time limit, 8 overflowed and 23 finished normally.
+    - Refusals: none. No final message among the 288 that have one matched a refusal pattern; the other 100 runs ended at the time limit or in an overflow.
+  - `\label{sec:method}` added to the Method subsection, for the Results' reference to the power simulation.
+- **Verification of the report against the experiments.** Checked and correct:
+  - the run setup (Harbor, 500 turns, interactive tools off, WebSearch and WebFetch both disabled by Harbor's `disable_web_search`);
+  - Claude Code 2.1.316 against the paper's 2.1.143;
+  - the model and its 65,536-token window;
+  - the `medium` effort sentence (Purdue accepts `low`, `medium`, `xhigh`; Q1 `xhigh` 109 s against Q2 `medium` 70 s, the same scores);
+  - every number in the compaction and output-count paragraphs;
+  - the power figures, the language counts and Table 1;
+  - the condition sentences (`run_trials.py`, `reminder.j2`), `CLAUDE.md` absent from the verifier folders, and the paper's 15.6-point figure;
+  - the output-count adjustment, active on every study day (`usage_adjusted` in `hook.jsonl` from 2026-11-11 to 2026-11-16).
+- **Wrapped in `\TODO`, each with a blue explanation:**
+  - The three statements that a random sample of about 10 solutions is inspected by hand (abstract, Study plan, Method): not done yet.
+  - The rerun sentence ("Runs stopped by the service's rate limit or an outage..."): incomplete. Setup failures, runs that lost more than 10 minutes to empty replies, and runs that ran out of time during a host suspend were also rerun, and three tasks were excluded.
+  - The existing `\TODO` on the output-count fix says "not yet tested on a full task run". A blue note says it is out of date, since the fix was on in every study run.
+- **Not flagged, for the user:** the report doesn't mention the apt repairs made before the agent is installed (`RepairedClaudeCode`). Its plan sentences ("will finish the first set at minimum...") are still in the future tense, though Sets 1 and 2 are done.
+- **Build:** compiled in the scratchpad: no errors, no overfull boxes, 6 pages.
+
 ## 9. Open items for the report
 
 **Plan for the next working session (the user's decision, 2026-11-11).** Nothing is to be changed or run before then, because the user is moving location. When work resumes:
