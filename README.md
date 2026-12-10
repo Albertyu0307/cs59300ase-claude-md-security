@@ -22,7 +22,7 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `qwen_hook.py` | Proxy hook: restores reply room under Claude Code's lowered output cap, lowers the effort of summary (compaction) requests only, and logs each request without its text |
 | `run_trials.py`, `plans/` | Runs a plan of trials over hours or days: waits out outages, keeps finished trials, archives and reruns trials that failed because of the service, records each trial's true token usage, and flags trials that loaded the wrong context files |
 | `make_plan.py` | Writes the plan for a task set: every task under all four conditions (`plans/set1_medium.tsv` for Set 1, `plans/set1a_opus_high.tsv` for the Opus run on part 1a) |
-| `claude_run_opus.sh`, `check_opus.sh` | The Opus 5.5 run (added 2026-12-10): runs one task on Claude Opus 5.5 with the subscription token in `~/lscb/opus.env`, without the proxy; and a one-message check that the token still signs in |
+| `claude_run_opus.sh`, `check_opus.sh`, `set_opus_token.sh` | The Opus 5.5 run (added 2026-12-10): runs one task on Claude Opus 5.5 with the subscription token in `~/lscb/opus.env`, without the proxy; a one-message check that the token still signs in; and saving a new token without showing it |
 | `set_purdue_key.sh`, `check_api.sh` | Save the GenAI Studio key without showing it, and check the connection with three one-line messages |
 | `context_estimate/` | Estimate of how many tasks fit in the 65,536-token window, from the paper's traces |
 | `devtest/` | Tests that need no Purdue or Anthropic requests: fake endpoints for Claude Code's compaction behaviour and for the proxy hook and retries; `test_opus_classify.py` and `test_opus_runner.sh` for the Opus mode |
@@ -54,6 +54,7 @@ A small run on Claude Opus 5.5, kept apart from the Qwen study: its own run scri
 ```bash
 cd ~/lscb
 ./check_opus.sh                                                          # one short message: does the token still sign in?
+./set_opus_token.sh                                                      # only if it doesn't: paste a new token from 'claude setup-token'
 python3 run_trials.py plans/set1a_opus_high.tsv --model opus --dry-run   # what would run
 tmux new -s opus                                                         # so the run survives a closed terminal
 python3 run_trials.py plans/set1a_opus_high.tsv --model opus             # one trial at a time, into jobs/opus

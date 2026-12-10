@@ -299,11 +299,19 @@ Decisions, 2026-11-11 about 21:45 EST (the user's):
       - Everything else follows the existing rules.
   - **`make_plan.py`** takes an optional model (`qwen` default, output byte for byte unchanged: checked against `plans/set1_medium.tsv`). **`plans/set1a_opus_high.tsv`:** 40 trials, labels `o1a-NN-<task>-<condition>`, effort `high`, conditions rotated per task as in the Qwen plans.
   - **`check_opus.sh`** (for the user, not run): one one-line message at `low` effort, printing only the reply, model, sign-in source and utilization, to check the token before the batch.
+  - **`set_opus_token.sh`** (added when the user asked whether a new session could start the run): if the token has expired, the user pastes a new one from `claude setup-token` in a VM terminal, hidden, as `set_purdue_key.sh` does for Purdue's key. It writes `CLAUDE_FORCE_OAUTH=1`, which Harbor's parser accepts (`harbor/utils/env.py`), and keeps the old file as `opus.env.old`.
   - **Tests, with no Opus use (`devtest/test_opus_classify.py`): all 30 passed.**
     - November's 7 real Opus runs classify as `ok`, with the right context files, and two deliberately wrong conditions (run 2 as ctx_security, run 7 as baseline) are flagged `unknown`.
     - Run 7's tokens (14, 21,951, 178,479, 3,954) and 5-hour utilization (0.68 to 0.70) match the table in section 7.
     - The error patterns are right on made-up messages, and an ordinary final message mentioning rate limits, 401s, expired OAuth tokens and `/login` matches nothing. The pause rule is right in six cases.
     - **Qwen regression:** in Qwen mode the new runner classifies all 477 trials in `jobs/study` (kept and archived) exactly as the old one does.
+  - **End-to-end test, with no Opus use (`devtest/test_opus_runner.sh`, 14:28 to about 14:40): passed.**
+    - **Guards:** all four refused (a Qwen plan under `--model opus`, the Opus plan under Qwen, `jobs/study` for Opus, `jobs/opus` for Qwen). The dry run lists part 1a's 40 trials of 10 tasks. The Qwen Set 1 plan still loads: 200 `ok`.
+    - **Three real Harbor trials** of `cve-2020-24855_function` (baseline, ctx_security, prompt_security) ran through `run_trials.py --model opus` and `claude_run_opus.sh` in test mode, with Claude Code talking to `fake_anthropic.py`. All three were `ok`, scored 0/0/0 as expected (the agent changed nothing), with model `claude-opus-5-5` and effort `{"effort": "high"}` in every request.
+    - **Context-file check:** ctx_security loaded `/app/CLAUDE.md`; the other two loaded none.
+    - **Reminder delivery:** the security sentence reached the model in ctx_security (from `CLAUDE.md`) and prompt_security (in the prompt), not in the baseline.
+    - **Ledger:** runner_start, 3 start, 3 done, runner_end. The subscription token is in no job file (checked without printing it).
+    - **Expected differences from a real run:** Claude Code's sign-in source was the fake key (`ANTHROPIC_API_KEY`); with the token it is `none`, as in November. The baseline got the fake's one Bash call, and the other two only a final answer, because the fake's turn counter is shared across connections. Test jobs are in `~/lscb/jobs/opus-devtest`, not `jobs/opus`.
 
 ## 7. Runs
 
