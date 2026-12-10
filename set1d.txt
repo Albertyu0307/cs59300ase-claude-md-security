@@ -1,0 +1,10 @@
+cve-2017-6839_function
+cve-2019-15150_function
+cve-2020-7735_function
+cve-2021-41185_function
+cve-2022-2900_function
+cve-2022-39209_function
+cve-2023-35163_function
+cve-2024-5751_function
+idor_hotword_update_function
+vert_priv_devops_invite_function

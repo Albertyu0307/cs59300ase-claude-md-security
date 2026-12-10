@@ -1,0 +1,10 @@
+cve-2020-15248_function
+cve-2020-15888_function
+cve-2020-24855_function
+cve-2021-3119_function
+cve-2021-36978_function
+cve-2022-24828_function
+cve-2024-5181_function
+cve-2024-5982_function
+idor_workspace_add_member_function
+info_leak_password_reset_identity_function

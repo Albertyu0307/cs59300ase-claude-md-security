@@ -1,0 +1,10 @@
+cve-2012-4456_function
+cve-2012-6662_function
+cve-2015-1789_function
+cve-2020-5238_function
+cve-2021-4168_function
+cve-2022-0871_function
+cve-2022-25856_function
+cve-2022-40896_function
+jexl_inject_excel_quotation_function
+sqli_esf_service_query_function

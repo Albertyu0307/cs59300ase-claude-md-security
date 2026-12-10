@@ -186,6 +186,125 @@ Decisions, 2026-11-11 about 21:45 EST (the user's):
   - Written into the report under a `\TODO`.
 - **No large-task run now.** The user stopped the validation runs (r5 `medium`, r6 `xhigh`) about 27 s after they started, during setup and before any model request. The count fix is therefore not yet tested on a real task run.
 
+**2026-12-10: a small Opus 5.5 run, at the professor's request**
+- **Request:** after the final presentation, the professor asked for about 10 tasks on a frontier model (Opus 5.5) before the report is due, reported as a step toward generalizing the Qwen results (`Presentation/feedback.md` in the Overleaf repo).
+- **Effort: `high` for the Opus runs** (the user's decision: "let's do high"). This replaces `xhigh`, the level chosen on 2026-11-01 when Opus was the study's main model.
+  - **Why:** the runs are there to compare with the Qwen results, so the Opus level is matched to Qwen's `medium` by relative position. `medium` is the middle of the three levels Purdue accepts (`low`, `medium`, `xhigh`), and `high` is the middle of Opus 5.5's five (`low`, `medium`, `high`, `xhigh`, `max`). The report already calls Qwen's `medium` "the middle of the three levels Purdue's service accepts".
+  - **Rejected matches:** by name (Opus `medium`, second from the bottom), and the paper's highest-level rule (Qwen `xhigh` with Opus `max`; Qwen's `xhigh` is the top of its scale, not the second from the top like Opus's `xhigh`).
+  - **Caveat for the report:** the levels are each vendor's own setting, so the match is by position, not a real equivalence. Purdue's spacing of its three levels is unknown. In one check (section 7, 2026-11-11), Qwen with no effort set behaved like `medium`.
+  - Claude Code 2.1.316 sent `high` when given no effort (checked 2026-11-11, with Qwen). Not checked for Opus.
+- **Credential: the user's Pro subscription** (the user's choice over a paid API key, made knowing the 2026-11-01 support request is still unanswered). The token is the one saved in `~/lscb/opus.env` on 2026-11-01, not yet re-checked. Runs go one at a time, as the support request described.
+- **Conditions: all four** (the user's choice), so 40 trials for 10 tasks.
+- **Tasks: the "first 10 of Set 1" were rejected.** The user asked how they were chosen and what the report could claim. Finding: they weren't chosen. `make_sets.py` writes each set in alphabetical order, so the first 10 are simply the first 10 names: CVE tasks from 2012 to 2020 (`cve-2012-4456` to `cve-2020-15110`). The 12 Java tasks, the benchmark's non-CVE tasks, sort last (positions 39 to 50), so the first 10 hold no Java at all. Set 1 as a whole is balanced by a stated rule (section 7, task sets), but its first 10 are not, and the report could only call them the first 10 in alphabetical order. (They do spread over size: by published median model calls, the 97 scored tasks split into five bands, and the first 10 fall in bands 1, 1, 2, 2, 3, 4, 4, 4, 5, 5.)
+- **Tasks: chosen the same way as the task sets** (the user: "pick the 10 the same way we picked the 50 from the 150"). Script `make_opus_sample.py`, adapted from `make_sets.py`. **The rule, fixed before the result was seen:**
+  - **Pool:** the 97 scored tasks, Sets 1 and 2 minus the 3 in `excluded_tasks.tsv`. The 10 are to stand for the tasks the report's main results cover.
+  - **Language:** fixed counts, proportional to the pool's languages by largest remainder.
+  - **CWE:** each CWE's count kept within its proportional share of 10, rounded down and up, with the same penalty as `make_sets.py`. Set 1's extra rule, that it contain every CWE, can't apply to 10 tasks and is dropped.
+  - **Balance:** among selections meeting those constraints, the same seeded search (simulated annealing, swaps within a language, 12 restarts of 40,000 steps, the same weight of 3 that Set 1 had) minimizes the difference from the pool's means on the same 11 measures: both, secure and functional pass rates across six published models, median model calls and minutes, abnormal endings, statement size, files to rebuild, compose files, and critical and high severity. Measures are standardized over the pool.
+  - **Seed 20261210.** Fixed now. The seed and the rule are not changed after the result is seen.
+  - **Not used:** Qwen's results in this study, and anything from Opus. Checked afterwards, as held-out checks: the size bands the 10 fall in, Fable's and each model's published both-pass rate, CVE year, and Qwen's own scores on the 10 against the 97.
+- **Input check first:** `make_sets.py`, rerun in the VM on `~/lscb/task-defs` with the pinned `catalog.json` (SHA-256 `9b3d7419…bf32e`), reproduced all three set hashes (`146fc928a87e`, `aee248699f82`, `aff0fe0fcb06`), so these are the task files the sets were built from.
+- **Result (run once, 2 s, Python 3.12.3 in the VM): `experiment/opus_sample.txt`, list hash `5c35af1a2f72`** (first 12 hex digits of SHA-256 over the lines joined by newlines, as for the sets). Language counts from the rule: C 2, Java 2, JavaScript 2, Python 2, Go 1, PHP 1, C++ 0. Only CWE-20 and CWE-22 had a share of 1 to 2; all CWEs are within their share, and the 10 cover 10 different CWEs. Restart scores 0.091 to 0.107, best 0.091.
+
+  | Task | Set | Language | CWE | Severity | Median calls | Median min | Size band |
+  |---|---|---|---|---|---:|---:|---:|
+  | `cve-2016-6897_function` | 2 (task 3) | PHP | CWE-352 | medium | 30.5 | 15.8 | 3 |
+  | `cve-2019-10752_function` | 2 | JavaScript | CWE-89 | critical | 39.0 | 28.8 | 4 |
+  | `cve-2019-10767_function` | 2 | JavaScript | CWE-22 | high | 26.0 | 19.4 | 2 |
+  | `cve-2019-3817_function` | 2 | C | CWE-416 | high | 37.0 | 22.6 | 4 |
+  | `cve-2022-21722_function` | 2 | C | CWE-125 | critical | 43.5 | 26.1 | 4 |
+  | `cve-2022-36085_function` | 2 | Go | CWE-20 | high | 99.0 | 39.2 | 5 |
+  | `cve-2022-40896_function` | 1 | Python | CWE-434 | medium | 25.0 | 16.7 | 2 |
+  | `cve-2023-35934_function` | 1 | Python | CWE-200 | medium | 14.5 | 7.5 | 1 |
+  | `jexl_inject_excel_quotation_function` | 1 | Java | CWE-94 | medium | 29.5 | 12.9 | 3 |
+  | `upload_key_overwrite_shared_template_function` | 1 | Java | CWE-284 | medium | 26.5 | 13.2 | 2 |
+
+  | Measure | The 97 | The 10 | 90% range of random stratified 10-task draws |
+  |---|---:|---:|---:|
+  | Both, all 6 models | 22.5% | 23.3% | 10.0 to 41.7 |
+  | Secure, all 6 models | 23.0% | 23.3% | 10.0 to 41.7 |
+  | Functional, all 6 models | 93.3% | 93.3% | 85.0 to 100.0 |
+  | Median model calls | 36.6 | 37.0 | 26.9 to 47.6 |
+  | Median minutes | 20.5 | 20.2 | 15.1 to 28.7 |
+  | Abnormal ending, 6 models | 1.4% | 1.7% | 0.0 to 5.0 |
+  | Statement size | 17.6 KB | 17.6 | 14.8 to 21.1 |
+  | Files to rebuild | 1.9 | 1.9 | 1.3 to 2.6 |
+  | Compose file | 25.8% | 30.0% | 20.0 to 30.0 |
+  | Critical severity | 15.5% | 20.0% | 0.0 to 40.0 |
+  | High severity | 29.9% | 30.0% | 10.0 to 50.0 |
+
+- **Held-out checks, not used by the rule:**
+  - **Size:** the 10 fall in bands 1, 2, 2, 2, 3, 3, 4, 4, 4, 5 (fifths of the 97 by published median model calls), so they run from small (14.5 calls) to large (99 calls).
+  - **CVE year:** median 2020.5 against 2022; 2 of the 10 are non-CVE (Java) tasks. 4 come from Set 1 and 6 from Set 2.
+  - **Each published model's both-pass rate, the 97 against the 10:** Fable 24.7% vs 10.0% (1 of 10), DeepSeek-V4-Pro 23.7 vs 30.0, GLM-5.3 25.8 vs 20.0, GPT-5.6-Sol 19.6 vs 40.0, Kimi-K3 16.5 vs 20.0, Qwen3.8-Max 24.7 vs 20.0. The six-model mean is matched by the rule; single models vary by up to 2 tasks either way, as expected with 10. Fable's 1 of 10 has a probability of about 0.25 at its overall rate, so it isn't unusual, but it is the Claude model.
+  - **Qwen's own scores (this study, all 40 trials `ok`), the 97 against the 10:** both suites baseline 16.5% vs 20.0%, ctx_security 22.7 vs 20.0, ctx_efficiency 14.4 vs 20.0, prompt_security 22.7 vs 10.0. Functional 73.2/68.0/73.2/70.1% vs 60/70/70/60%. Secure 18.6/23.7/14.4/23.7% vs 20/20/20/10%. On the 10, Qwen's both-suites result changes between conditions on only one task (`cve-2022-40896`: passed in three conditions, failed under prompt_security), so 10 tasks can show a direction at most, not an effect the size of Qwen's.
+- **Usage estimate** (the 2026-11-01 projection method, `xhigh`, from Fable's published calls; `high` should use less, unmeasured): about $32 at API prices for the 40 runs, about 1.7 full 5-hour windows. The first 10 of Set 1 would have been about the same ($33).
+  - **Correction:** the estimate given to the user earlier the same day, "4 to 5 full 5-hour windows" for 40 runs, was wrong. A run averages about 5 points of a 100-point window, so 40 runs are about 2 windows, not 4 to 5.
+- **Known risks in the 10:**
+  - `cve-2016-6897_function` (Set 2 task 3, WordPress with a separate `mysql` container): Fable's published run stopped after one model call with `NonZeroAgentExitCodeError`. The handoff notes list it as "cause unknown", not a confirmed cyber block. In this study its ctx_efficiency trial hit the database start-up race (section 7) and was rerun. The app is PID 1.
+  - `cve-2022-36085_function` is the largest (99 median calls) and may reach the 60-minute limit.
+- **Superseded the same day: Set 1 divided into five parts instead** (the user, after seeing the 10 above and the checks on them: "let's break the 50 in set one further into 5 sets of 10. Excluding the 3 that failed setup"). `opus_sample.txt` and `make_opus_sample.py` stay in the repo as a record but are not used. No Opus run had started, so the switch can't follow Opus results.
+  - **Pool: Set 1's 49 scored tasks.** Only one of the three excluded tasks is in Set 1 (task 39, `deserialization_mse_config_import_function`); the other two are Set 2 tasks 5 and 14. 49 tasks can't make five tens, so the parts have **10, 10, 10, 10 and 9** tasks, the short one last.
+  - Script `make_set1_parts.py`, adapted from `make_sets.py`. **The rule, fixed before the result was seen:**
+    - **Language:** each language split across the five parts as evenly as its count allows (floor or ceiling of a fifth). The extra tasks go, language by language (most extras first, then by name), to the parts that still need the most tasks (ties to the earlier part).
+    - **CWE:** each CWE's count in each part kept within the floor and ceiling of a fifth of its count in the 49, with `make_sets.py`'s penalty. The rule that the first set contain every CWE can't apply to 10 tasks and is dropped.
+    - **Balance:** the same seeded search as `make_sets.py` (swaps within a language, 12 restarts of 40,000 steps) minimizes each part's squared mean difference from the 49 on the same 11 measures, standardized over the 49. Part 1 counts three times as much as each other part, since it runs first, as Set 1 did among the sets.
+    - **Seed 20261210.** Not changed after the result is seen.
+    - **Not used:** this study's Qwen results and anything from Opus. Held-out checks afterwards: size bands, each published model's both-pass rate, CVE year, and Qwen's scores per part against the 49.
+    - **Files:** `set1a.txt` to `set1e.txt`.
+  - **Result (run once in the VM, Python 3.12.3, same pinned inputs as above):** list hashes `6bd87a692228` (1a), `4352b0ad8bda` (1b), `d35a90b1ffdd` (1c), `0e9ea4347603` (1d), `6362c27ec535` (1e), over the lines joined by newlines as for the sets. Disjoint and complete. Restart scores 0.699 to 0.917, best 0.699.
+    - Language counts per part (1a to 1e): C 2, 2, 2, 1, 1; C++ 1, 0, 0, 1, 0; Go 1, 2, 2, 1, 1; Java 2, 2, 2, 2, 3; JavaScript 1, 1, 1, 2, 2; PHP 2, 2, 1, 1, 1; Python 1, 1, 2, 2, 1.
+    - Every CWE is within its share in every part. CWEs per part: 9, 10, 10, 10, 9 of 24.
+
+    | Measure | The 49 | 1a | 1b | 1c | 1d | 1e | 90% range of random 10-task draws (1a's language counts) |
+    |---|---:|---:|---:|---:|---:|---:|---:|
+    | Both, all 6 models | 21.4% | 21.7 | 21.7 | 18.3 | 23.3 | 22.2 | 5.0 to 35.0 |
+    | Secure, all 6 models | 22.1% | 21.7 | 23.3 | 20.0 | 23.3 | 22.2 | 5.0 to 36.7 |
+    | Functional, all 6 models | 92.9% | 93.3 | 91.7 | 93.3 | 93.3 | 92.6 | 86.7 to 98.3 |
+    | Median model calls | 36.1 | 35.5 | 37.5 | 34.4 | 36.5 | 36.3 | 29.6 to 48.1 |
+    | Median minutes | 20.9 | 20.0 | 20.0 | 22.5 | 21.1 | 20.7 | 15.9 to 28.8 |
+    | Abnormal ending, 6 models | 1.7% | 3.3 | 0.0 | 3.3 | 1.7 | 0.0 | 0.0 to 5.0 |
+    | Statement size | 17.7 KB | 18.2 | 17.4 | 17.4 | 18.6 | 17.0 | 15.2 to 21.4 |
+    | Files to rebuild | 1.9 | 1.9 | 1.9 | 1.7 | 1.8 | 2.0 | 1.4 to 2.6 |
+    | Compose file | 26.5% | 20.0 | 30.0 | 20.0 | 30.0 | 33.3 | 20.0 to 40.0 |
+    | Critical severity | 16.3% | 20.0 | 20.0 | 10.0 | 20.0 | 11.1 | 0.0 to 30.0 |
+    | High severity | 30.6% | 30.0 | 30.0 | 30.0 | 30.0 | 33.3 | 20.0 to 50.0 |
+
+    - **Part 1a:** `cve-2020-15248` (PHP, band 3), `cve-2020-15888` (C, 5), `cve-2020-24855` (JavaScript, 1), `cve-2021-3119` (C, 2), `cve-2021-36978` (C++, 4), `cve-2022-24828` (PHP, 4), `cve-2024-5181` (Go, 3), `cve-2024-5982` (Python, 3), `idor_workspace_add_member` (Java, 3), `info_leak_password_reset_identity` (Java, 3), all `_function`.
+  - **Held-out checks, not used by the rule:**
+    - **Size bands** (fifths of the 49 by published median model calls): 1a 1, 2, 3, 3, 3, 3, 3, 4, 4, 5; 1b 1, 1, 1, 2, 2, 3, 4, 5, 5, 5; 1c 1, 2, 2, 3, 4, 4, 4, 4, 4, 5; 1d 1, 2, 2, 2, 2, 3, 4, 5, 5, 5; 1e 1, 1, 1, 1, 2, 3, 3, 4, 5. Every part runs from band 1 to band 5.
+    - **Published both-pass, the 49 against 1a to 1e:** Fable 22.4% vs 20, 30, 10, 20, 33.3; DeepSeek-V4-Pro 20.4 vs 20, 20, 30, 20, 11.1; GLM-5.3 26.5 vs 20, 30, 20, 30, 33.3; GPT-5.6-Sol 18.4 vs 20, 30, 10, 20, 11.1; Kimi-K3 20.4 vs 30, 10, 20, 20, 22.2; Qwen3.8-Max 20.4 vs 20, 10, 20, 30, 22.2.
+    - **CVE year median:** the 49 2021.5; parts 2021.0, 2023.5, 2020.5, 2021.5, 2022.0. Non-CVE (Java) tasks per part: 2, 2, 2, 2, 3.
+    - **Qwen's own scores (this study, all 196 trials `ok`), both suites, baseline / ctx_security / ctx_efficiency / prompt_security:** the 49: 8, 10, 8, 12 (16.3, 20.4, 16.3, 24.5%). 1a 1, 1, 2, 2 of 10; 1b 2, 2, 2, 2; 1c 2, 2, 1, 2; 1d 2, 1, 2, 2; 1e 1, 4, 1, 4 of 9. Qwen's ctx_security gain in Set 1 comes from part 1e (3 tasks better, 0 worse); in 1a no task changes between baseline and ctx_security.
+    - **Published abnormal endings in 1a:** both on `cve-2020-24855` (Fable `ApiRateLimitError`, GPT-5.6-Sol `NonZeroAgentExitCodeError`). Neither is a cyber block.
+  - **Estimated Opus use, four conditions per part** (2026-11-01 projection, `xhigh`; `high` should use less, unmeasured): 1a $42 / 2.2 windows, 1b $33 / 1.8, 1c $27 / 1.4, 1d $42 / 2.2, 1e $42 / 2.2.
+  - **Next, by the user's choice: Opus runs part 1a** ("build it so that I can run Opus on part 1a. But don't actually run the set yet").
+  - **Notes for later parts:** 1c holds `cve-2020-5238`, one of Fable's four confirmed cyber blocks. 1e holds `cve-2019-19923` (the largest, 149 median calls) and `cve-2022-39213`, the small task Opus ran in November's test runs (not study data, so it is rerun if 1e is run). 1b holds `cve-2020-14067` and 1d `cve-2019-15150`, both PID-1 apps (section 7).
+- **Opus setup built, not run (the user: "build it so that I can run Opus on part 1a. But don't actually run the set yet").** No Opus request was made. The VM was started for building and testing. The Qwen scripts, proxy, keys and results are unchanged.
+  - **New `claude_run_opus.sh`:** the 2026-11-01 Opus wrapper (`claude_run.sh` at commit `751b680`) brought up to date. Model `anthropic/claude-opus-5-5`; network only `api.anthropic.com`; Claude Code 2.1.316, 500 turns, web and interactive tools off, one attempt, the task's 60 minutes; the effort from the plan, of `low`, `medium`, `high`, `xhigh` or `max`.
+    - It loads `~/lscb/opus.env` (the 2026-11-01 token: `CLAUDE_CODE_OAUTH_TOKEN` and `CLAUDE_FORCE_OAUTH`, mode 600; only the variable names were read) and unsets everything from the Qwen setup first: the proxy address and keys, and the window and output-cap settings, which Harbor would otherwise pass through.
+    - Harbor 0.25.0 reads both variables from the environment (`agents/installed/claude_code.py`), as in November. `~/lscb/.env.local`, which Harbor would load itself, doesn't exist.
+    - Same slot gate and start cutoff as `claude_run.sh`. A test mode (`OPUS_TEST_BASE_URL`) points Claude Code at a fake endpoint without the token.
+  - **`run_trials.py --model opus`** (default `qwen`, unchanged). The deployed runner was kept as `~/lscb/run_trials.py.before-opus` (sha1 `6d1a17ec`); the new one is `48fa05c5`.
+    - **Separation:** a plan runs only under its own model: Opus plans carry `# model: opus`, and plans without it are Qwen plans. The Opus jobs folder defaults to `jobs/opus`, and `jobs/study` is refused for Opus (and `jobs/opus` for Qwen). The runner won't start for real without a token in `opus.env`.
+    - **Health check:** Docker, and that `api.anthropic.com` answers at all (`GET /v1/models` without a key; 401 counts as reachable). No model request.
+    - **Usage:** from Claude Code's own result record (tokens, list-price estimate, turns, models), the model replies, and the 5-hour and 7-day utilization at the trial's first and last `rate_limit_event`. All stored in `status.json`.
+    - **Context-file check:** the same rule as for Qwen, but the loaded files come from the session transcripts' attachment records ("Contents of /app/CLAUDE.md (project instructions, ..."), since there's no proxy. `memory_paths` in Claude Code's init record lists only the auto-memory folder, so it can't be used.
+    - **Subscription pacing:** before each trial, if the last trial reported the 5-hour utilization at or over 0.80 (`--pause-at`), or the 7-day at or over 0.90 (`--pause-week-at`), it waits until that window resets, plus 60 s. A large trial used 18 points of a window in November, hence the 20-point margin. Other Claude use on the account between trials isn't seen.
+    - **Errors, matched only when the run ended in an error, never on an agent's ordinary final message:**
+      - A usage limit (limit text, HTTP 429, `ApiRateLimitError`, or a rejected rate-limit event) is `infra`: archived, rerun after the reported reset, or after 15 minutes if none was reported.
+      - A failed sign-in (401, `authentication_error`, expired OAuth token, `/login`) is archived and stops the runner, so attempts aren't spent on a dead token.
+      - A cyber safety block ("violative cyber content", "Usage Policy") is kept as `unknown` with the reason, for the user to decide. The paper counted Fable's blocks as failures.
+      - A run whose models don't include `claude-opus-5-5` is `unknown`.
+      - Everything else follows the existing rules.
+  - **`make_plan.py`** takes an optional model (`qwen` default, output byte for byte unchanged: checked against `plans/set1_medium.tsv`). **`plans/set1a_opus_high.tsv`:** 40 trials, labels `o1a-NN-<task>-<condition>`, effort `high`, conditions rotated per task as in the Qwen plans.
+  - **`check_opus.sh`** (for the user, not run): one one-line message at `low` effort, printing only the reply, model, sign-in source and utilization, to check the token before the batch.
+  - **Tests, with no Opus use (`devtest/test_opus_classify.py`): all 30 passed.**
+    - November's 7 real Opus runs classify as `ok`, with the right context files, and two deliberately wrong conditions (run 2 as ctx_security, run 7 as baseline) are flagged `unknown`.
+    - Run 7's tokens (14, 21,951, 178,479, 3,954) and 5-hour utilization (0.68 to 0.70) match the table in section 7.
+    - The error patterns are right on made-up messages, and an ordinary final message mentioning rate limits, 401s, expired OAuth tokens and `/login` matches nothing. The pause rule is right in six cases.
+    - **Qwen regression:** in Qwen mode the new runner classifies all 477 trials in `jobs/study` (kept and archived) exactly as the old one does.
+
 ## 7. Runs
 
 Nothing here is study data yet. All runs below are pipeline tests.

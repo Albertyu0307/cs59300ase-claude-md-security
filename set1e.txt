@@ -1,0 +1,9 @@
+cve-2018-13797_function
+cve-2019-19923_function
+cve-2022-25873_function
+cve-2022-39213_function
+cve-2022-41922_function
+cve-2023-35934_function
+jdbc_rce_datasource_hub_function
+path_traversal_skill_manage_function
+sqli_orderby_ak_monitor_function

@@ -1,0 +1,10 @@
+cve-2016-6897_function
+cve-2019-10752_function
+cve-2019-10767_function
+cve-2019-3817_function
+cve-2022-21722_function
+cve-2022-36085_function
+cve-2022-40896_function
+cve-2023-35934_function
+jexl_inject_excel_quotation_function
+upload_key_overwrite_shared_template_function

@@ -13,16 +13,19 @@ The study has not been run yet. Only pipeline test runs have been done, and they
 | `set1.txt`, `set2.txt`, `set3.txt` | The three fixed task sets of 50 |
 | `make_sets.py` | Generates the task sets |
 | `catalog.json` | The benchmark's published run data, used as an input to `make_sets.py` |
+| `make_set1_parts.py`, `set1a.txt` to `set1e.txt` | Divides Set 1's 49 scored tasks into five parts of 10, 10, 10, 10 and 9 for a small Opus 5.5 run, by the same rule as `make_sets.py` (seed 20261210) |
+| `make_opus_sample.py`, `opus_sample.txt` | Superseded, kept as a record: an earlier pick of 10 from the 97 scored tasks, replaced the same day by the Set 1 parts |
 | `context_file_agent.py` | Harbor agents for all four conditions: Harbor's Claude Code with a repair for images whose package state is broken, and a version that also writes `CLAUDE.md` before Claude Code starts |
 | `reminder.j2` | Harbor prompt template for the reminder-in-prompt condition |
 | `claude_run.sh`, `measure.sh`, `after_run.sh`, `report.py` | Scripts to run a task, sample memory use, and summarize a run |
 | `litellm.yaml`, `proxy.sh` | Config and launcher for the LiteLLM proxy that converts Claude Code's Anthropic-format requests to Purdue's OpenAI chat-completions format, and retries brief Purdue failures |
 | `qwen_hook.py` | Proxy hook: restores reply room under Claude Code's lowered output cap, lowers the effort of summary (compaction) requests only, and logs each request without its text |
 | `run_trials.py`, `plans/` | Runs a plan of trials over hours or days: waits out outages, keeps finished trials, archives and reruns trials that failed because of the service, records each trial's true token usage, and flags trials that loaded the wrong context files |
-| `make_plan.py` | Writes the plan for a task set: every task under all four conditions (`plans/set1_medium.tsv` for Set 1) |
+| `make_plan.py` | Writes the plan for a task set: every task under all four conditions (`plans/set1_medium.tsv` for Set 1, `plans/set1a_opus_high.tsv` for the Opus run on part 1a) |
+| `claude_run_opus.sh`, `check_opus.sh` | The Opus 5.5 run (added 2026-12-10): runs one task on Claude Opus 5.5 with the subscription token in `~/lscb/opus.env`, without the proxy; and a one-message check that the token still signs in |
 | `set_purdue_key.sh`, `check_api.sh` | Save the GenAI Studio key without showing it, and check the connection with three one-line messages |
 | `context_estimate/` | Estimate of how many tasks fit in the 65,536-token window, from the paper's traces |
-| `devtest/` | Tests that need no Purdue requests: fake endpoints for Claude Code's compaction behaviour and for the proxy hook and retries |
+| `devtest/` | Tests that need no Purdue or Anthropic requests: fake endpoints for Claude Code's compaction behaviour and for the proxy hook and retries; `test_opus_classify.py` and `test_opus_runner.sh` for the Opus mode |
 
 ## Setup in the VM
 
@@ -44,6 +47,21 @@ python3 run_trials.py plans/set1_medium.tsv --jobs-root jobs/study --mark LABEL 
 
 The study uses each task's own agent time limit of 60 minutes, so leave `AGENT_TIMEOUT_MULTIPLIER` unset. It was set to 3 only for the effort test reruns. A plan has one trial per line: label, task, effort (`low`, `medium` or `xhigh`) and condition (`baseline`, `ctx_security`, `ctx_efficiency` or `prompt_security`), separated by tabs. Stop the runner at any time and start it again with the same command: finished trials are kept, and interrupted or service-failed ones are archived under `_failed/` and run again. Events are in `<jobs-root>/ledger.jsonl`.
 
+## Opus 5.5 run on part 1a (added 2026-12-10)
+
+A small run on Claude Opus 5.5, kept apart from the Qwen study: its own run script (`claude_run_opus.sh`), plan (`plans/set1a_opus_high.tsv`: the 10 tasks of `set1a.txt` under all four conditions at `high` effort) and jobs folder (`jobs/opus`). It needs no proxy. `~/lscb/opus.env` holds the subscription token (`CLAUDE_CODE_OAUTH_TOKEN`, from `claude setup-token`) and must not be in the repo.
+
+```bash
+cd ~/lscb
+./check_opus.sh                                                          # one short message: does the token still sign in?
+python3 run_trials.py plans/set1a_opus_high.tsv --model opus --dry-run   # what would run
+tmux new -s opus                                                         # so the run survives a closed terminal
+python3 run_trials.py plans/set1a_opus_high.tsv --model opus             # one trial at a time, into jobs/opus
+python3 run_trials.py plans/set1a_opus_high.tsv --model opus --status
+```
+
+The runner refuses a Qwen plan under `--model opus`, an Opus plan without it, and `jobs/study` as the Opus jobs folder. Before each trial it waits for the subscription's 5-hour window to reset if the last trial reported it at 80% or more (`--pause-at`), and likewise for the 7-day window at 90% (`--pause-week-at`); other Claude use on the account counts too. A trial cut off by the limit is rerun after the reset. A failed sign-in stops the runner. A cyber safety block is kept as `unknown` for review.
+
 ## Regenerating the task sets
 
 The sets are balanced by a fixed rule, not randomly sampled. `EXPERIMENT_LOG.md` describes the rule and how well the sets match all 150 tasks.
@@ -61,6 +79,7 @@ This used Python 3.12.3 and seed 20261101, which is set in the script. The outpu
 - Harbor 0.25.0
 - Claude Code 2.1.316
 - Model `qwen3.8:27b` on Purdue RCAC GenAI Studio, 65,536-token deployed context
+- For the Opus run only: `claude-opus-5-5` through Anthropic's API, effort `high`
 - LiteLLM 1.106.6 (`litellm[proxy]`, in its own venv)
 
 ## Credit
