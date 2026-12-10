@@ -1684,6 +1684,24 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 - Blue (`\Claude`), with `\label{sec:limitations}`.
 - **Build:** no errors, no overfull boxes, still 8 pages.
 
+**Security verdicts on code that does not work (2026-12-10; the user asked whether the paper covers non-working code scored insecure by mistake, then: "yes" to adding two sentences).** Committed and pushed to Overleaf as `bbb8907`.
+- **The paper (arXiv 2610.14766v1, HTML read 2026-12-10):** it covers only the other direction. Section 4: "an attempt that implements nothing passes every security test", so Func∧Sec is the headline. Appendix E: (F,S) = (0,1) records get no joint credit, as their labels can't show whether security holds. Appendix B.8: the empty agent must score 0 and 0; 8 tasks were withdrawn because their broken service trivially passed security. Not found: any discussion of (0,0) records whose security 0 is a false alarm, any liveness precondition in the security tests, or a limitations section.
+- **Why it happens:** the empty-agent control requires code that does nothing to fail the security suite. s2-30's tests do this with the precondition `_assert_route_live`, and 9 of the efficiency run's 10 security tests failed there, not at the attack.
+- **Effect:** none on the main measure (both suites). RQ3's security-only comparison includes it: s2-30 is one of the −8 (baseline secure 1, ctx_efficiency 0). Counted as secure: ctx_efficiency 15 of 97 = 15.5% (not 14.4%), +4/−7, exact McNemar p = 0.549 (not 0.39). RQ1, RQ2 and RQ4 are unaffected, since the two reminder runs were scored secure.
+- **Report (`main.tex`), blue `\Claude`:** Method, after "both as our main measure ...": the reverse can also happen, citing the paper's empty-agent requirement, with a pointer to Section 4. RQ3: one sentence naming task (e) as one of the 8 and giving 15.5% (+4/−7, p = 0.55).
+- **Not changed:** the deck's RQ3 table (`Presentation/main.tex` line 263) still shows Secure 18.6 → 14.4, +4/−8, p = 0.39. The report's own RQ3 figures stand as scored.
+- **Build:** in the scratchpad, no errors, no overfull boxes, no undefined references, still 8 pages. Copied to `Final Project Report/main.pdf` (git-ignored).
+
+**Deck reviewed against the course instructions and the report, then edited (2026-12-10; the user: "4, drop it / fix meaning of both / fix the cosmetic issues", then "in the conclusion slide, after But, add not statistically significant").** Committed and pushed to Overleaf as `e2a5823`.
+- **Review, checked and correct:** all five parts the instructions require are present, with 14 content slides for 10 minutes. Every percentage, task count and exact McNemar p-value on the results slides matches the report, recomputed from the counts. The example code matches Figure 1. Wang et al. 2025: the paper's per-language AI file rate in the top 1,000 repos runs from about 25.4% (Java) to 45.4% (TypeScript), though by its detector, not ground truth. The per-language sentence was read from a summary of its section 5.1, not verbatim.
+- **Changed:**
+  - RQ4: dropped the bullet "Compaction can drop the prompt's sentence on long tasks; CLAUDE.md is re-added", since the file and the prompt tied, and in the one test with a real summary the model kept the sentence.
+  - "Both" as a measure versus "both sets": RQ2 now reads "Gain in each set: 10 vs. 8 tasks pass both (Set 1), 12 vs. 8 (Set 2)". RQ3 now reads "Fewer tasks pass both only in Set 2 (6 vs. 8); Set 1 tied at 8".
+  - Conclusion: "Not statistically significant" added first under "But:".
+  - Cosmetic: `\usepackage[italic]{mathastext}` in the pdfLaTeX branch, so math digits, signs and *p* are set in Fira, not Computer Modern; "helps?"/"hurts?" in Fira italic, not `\textrm`; the condition sentence `\raggedright`; title "Problems with AI-Generated Code"; `description[RQ4]`, so the questions start at one position.
+- **Raised but not changed (the user didn't ask):** the titles "Helps Slightly" (p = 0.15) and "Hurts Slightly" (p = 0.75); the conclusion's "Promising (although expected) results"; RQ4's 15.6 points needs "(all 450 tasks)"; no slide says that code which doesn't work also fails the security suite (task (e) in RQ3); "AI-written" on slide 2; the conditions slide comes before the benchmark slide; the example CLAUDE.md on slide 3 isn't the file that was tested.
+- **Build:** 20 pages, no errors; the only overfull box is still the title page's (15.6 pt). The only Computer Modern left is the symbols ·, × and the line-break arrow.
+
 ## 9. Open items for the report
 
 **Plan for the next working session (the user's decision, 2026-11-11).** Nothing is to be changed or run before then, because the user is moving location. When work resumes:
