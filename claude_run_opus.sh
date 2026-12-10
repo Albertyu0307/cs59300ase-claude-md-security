@@ -18,8 +18,12 @@ cd ~/lscb || exit 1
 source venv/bin/activate
 # Nothing from the Qwen setup may reach Harbor or the agent: no proxy address or key, and no window or output cap
 # (Harbor passes CLAUDE_CODE_MAX_OUTPUT_TOKENS through from the environment).
-unset ANTHROPIC_BASE_URL ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL LITELLM_MASTER_KEY GENAI_API_KEY \
-      CLAUDE_CODE_MAX_OUTPUT_TOKENS CLAUDE_CODE_MAX_CONTEXT_TOKENS
+unset ANTHROPIC_BASE_URL ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_MODEL GENAI_API_KEY CLAUDE_CODE_MAX_CONTEXT_TOKENS
+# Unsetting is not enough for these two: Harbor's registry client calls load_dotenv(), which walks up from Harbor's
+# install folder (~/lscb/venv/...) to the Qwen file ~/lscb/.env and loads them (found 2026-12-10: the test trials sent
+# max_tokens 16384, the .env value). load_dotenv never overrides a variable that exists, and Harbor passes the cap
+# only when it is non-empty, so set both empty: Claude Code then uses its own default for Opus 5.5 (128,000).
+export CLAUDE_CODE_MAX_OUTPUT_TOKENS= LITELLM_MASTER_KEY=
 if [ -n "$OPUS_TEST_BASE_URL" ]; then
   unset CLAUDE_CODE_OAUTH_TOKEN CLAUDE_FORCE_OAUTH
   export OPUS_TEST_KEY=sk-fake

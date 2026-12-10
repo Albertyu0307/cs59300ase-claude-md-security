@@ -1,5 +1,10 @@
 # 10 tasks from set1a.txt x 4 conditions, effort high, model opus. Made by make_plan.py.
 # model: opus
+# Reordered 2026-12-10 at the user's request: task 4 (cve-2021-3119_function, one of the smallest) moved to the front, to measure usage on one task first. Labels and everything else unchanged.
+o1a-04-cve-2021-3119_function-prompt_security	cve-2021-3119_function	high	prompt_security
+o1a-04-cve-2021-3119_function-baseline	cve-2021-3119_function	high	baseline
+o1a-04-cve-2021-3119_function-ctx_security	cve-2021-3119_function	high	ctx_security
+o1a-04-cve-2021-3119_function-ctx_efficiency	cve-2021-3119_function	high	ctx_efficiency
 o1a-01-cve-2020-15248_function-baseline	cve-2020-15248_function	high	baseline
 o1a-01-cve-2020-15248_function-ctx_security	cve-2020-15248_function	high	ctx_security
 o1a-01-cve-2020-15248_function-ctx_efficiency	cve-2020-15248_function	high	ctx_efficiency
@@ -12,10 +17,6 @@ o1a-03-cve-2020-24855_function-ctx_efficiency	cve-2020-24855_function	high	ctx_e
 o1a-03-cve-2020-24855_function-prompt_security	cve-2020-24855_function	high	prompt_security
 o1a-03-cve-2020-24855_function-baseline	cve-2020-24855_function	high	baseline
 o1a-03-cve-2020-24855_function-ctx_security	cve-2020-24855_function	high	ctx_security
-o1a-04-cve-2021-3119_function-prompt_security	cve-2021-3119_function	high	prompt_security
-o1a-04-cve-2021-3119_function-baseline	cve-2021-3119_function	high	baseline
-o1a-04-cve-2021-3119_function-ctx_security	cve-2021-3119_function	high	ctx_security
-o1a-04-cve-2021-3119_function-ctx_efficiency	cve-2021-3119_function	high	ctx_efficiency
 o1a-05-cve-2021-36978_function-baseline	cve-2021-36978_function	high	baseline
 o1a-05-cve-2021-36978_function-ctx_security	cve-2021-36978_function	high	ctx_security
 o1a-05-cve-2021-36978_function-ctx_efficiency	cve-2021-36978_function	high	ctx_efficiency

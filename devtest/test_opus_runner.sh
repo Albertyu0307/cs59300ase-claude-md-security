@@ -29,7 +29,8 @@ FAKE_HOST=0.0.0.0 FAKE_MARKERS="free of any plausible vulnerabilities" \
 sleep 1
 task=cve-2020-24855_function
 plan="$here/opus_devtest.tsv"
-{ echo "# model: opus"; for c in baseline ctx_security prompt_security; do printf 'od-%s\t%s\thigh\t%s\n' "$c" "$task" "$c"; done; } > "$plan"
+conds="${TEST_CONDITIONS:-baseline ctx_security prompt_security}"   # e.g. TEST_CONDITIONS=baseline for a quick check
+{ echo "# model: opus"; for c in $conds; do printf 'od-%s\t%s\thigh\t%s\n' "$c" "$task" "$c"; done; } > "$plan"
 rm -rf jobs/opus-devtest
 OPUS_TEST_BASE_URL="http://$ip:$port" timeout 3000 python3 -I run_trials.py "$plan" --model opus \
   --jobs-root jobs/opus-devtest --parallel 3 > "$here/opus-runner.out" 2>&1
@@ -39,7 +40,7 @@ grep -c "TEST MODE" jobs/opus-devtest/_runner/*.out | sed 's#.*/##'
 python3 -I - "$log" <<'EOF'
 import glob, json, os, sys
 reqs = [json.loads(l) for l in open(sys.argv[1])] if os.path.exists(sys.argv[1]) else []
-for c in ("baseline", "ctx_security", "prompt_security"):
+for c in os.environ.get("TEST_CONDITIONS", "baseline ctx_security prompt_security").split():
     s = json.load(open(os.path.expanduser(f"~/lscb/jobs/opus-devtest/od-{c}/status.json")))
     u = s.get("usage") or {}
     mine = [q for q in reqs if any(x in json.dumps(q.get("metadata")) for x in s.get("sessions") or [])]
@@ -48,6 +49,8 @@ for c in ("baseline", "ctx_security", "prompt_security"):
     print(f"  context files {u.get('context_files')}, replies {u.get('requests')}, models {u.get('models')}")
     print(f"  requests to the fake {len(mine)}, models sent {sorted({q['model'] for q in mine})}, "
           f"efforts sent {sorted({json.dumps(q.get('output_config')) for q in mine})}, security sentence sent {marker}")
+    print(f"  max_tokens sent {sorted({q.get('max_tokens') for q in mine})} (Claude Code's own default for Opus 5.5 is 128000; "
+          "16384 or 8192 would mean a Qwen output cap leaked in)")
 EOF
 grep -h '"event"' jobs/opus-devtest/ledger.jsonl | python3 -I -c '
 import json, sys
