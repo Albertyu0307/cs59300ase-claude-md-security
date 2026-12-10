@@ -1702,6 +1702,8 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 - **Raised but not changed (the user didn't ask):** the titles "Helps Slightly" (p = 0.15) and "Hurts Slightly" (p = 0.75); the conclusion's "Promising (although expected) results"; RQ4's 15.6 points needs "(all 450 tasks)"; no slide says that code which doesn't work also fails the security suite (task (e) in RQ3); "AI-written" on slide 2; the conditions slide comes before the benchmark slide; the example CLAUDE.md on slide 3 isn't the file that was tested.
 - **Build:** 20 pages, no errors; the only overfull box is still the title page's (15.6 pt). The only Computer Modern left is the symbols ·, × and the line-break arrow.
 
+**Deck: function level stated (2026-12-10; the user: "task and analysis slide, add that I only do the funciton level testing").** New first bullet on "Tasks and Analysis": "**Function level only**: file and repository levels not run". Checked against section 2 (scope: function level only) and the report's Method. Build: no errors, the only overfull box still the title page's. Committed and pushed to Overleaf as `8c96d2b`.
+
 ## 9. Open items for the report
 
 **Plan for the next working session (the user's decision, 2026-11-11).** Nothing is to be changed or run before then, because the user is moving location. When work resumes:
