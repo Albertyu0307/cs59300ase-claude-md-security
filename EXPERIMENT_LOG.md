@@ -1677,6 +1677,12 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 - **Checked and unchanged:** the score table, all McNemar counts and p-values, the per-set splits, the power figures (N=100: 66% at 10 points, 22% at 5), run endings, the share secure among functional passes, the prompt-sentence summary test, the Composer download attempts, and the hand-inspection claims.
 - **Not changed, raised with the user:** Set 2 task 9 prompt_security attempt 1 hit context-window 400s after its second compaction and ended on "API Error: Connection dropped (ECONNRESET)", so the runner classed it `infra` and reran it, while the 6 `UnknownApiError` overflows whose final message began "Prompt is too long" were kept as results. The report's rule ("end because the conversation no longer fits ... count as results") is how the runner applied it by final message, but this one run may have been an overflow.
 - **Build:** in the scratchpad, no errors, no overfull boxes, 8 pages. Copied to `Final Project Report/main.pdf` (git-ignored).
+- Pushed at the user's request: Overleaf `3e04df9`, this log `1c99c54`.
+
+**New section 7, "Limitations and Future Work", after the Conclusion (2026-12-09; the user: "After Conclusion, add a Limitation and Future Works Session").** Not committed or pushed.
+- The Discussion's "Threats to validity" and "Future work" paragraphs were moved there, word for word, so nothing is said twice. Its run-in labels became paragraph headings: Internal validity, External validity, Statistical power, Future work. The Discussion keeps "Findings against our expectations" and "Implications".
+- Blue (`\Claude`), with `\label{sec:limitations}`.
+- **Build:** no errors, no overfull boxes, still 8 pages.
 
 ## 9. Open items for the report
 
