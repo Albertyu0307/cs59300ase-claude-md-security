@@ -1,31 +1,39 @@
 #!/bin/bash
-# Overnight Opus schedule, as the user asked on 2026-12-10 ("let's also run the two additional tasks. Then, after the
-# 5 hour window resets, run 5 of the tasks from part 1b. Then, once that window resets, run the 5 remaining tasks
-# from 1b"). Runs in the VM, so it doesn't need a Claude Code session to drive it:
-#   1. part 1a's last two tasks, as soon as no runner is running;
-#   2. part 1b's first five tasks, 5 minutes after the 5-hour window that was current when step 1 began resets;
-#   3. part 1b's other five tasks, 5 minutes after the window reported by step 2's last trial resets.
-# Every batch uses --pause-at 0.90, so a batch that reaches 90% waits inside the runner for the reset, as before.
-# After each batch it stops the schedule if the runner stopped itself (sign-in failure) or gave up on a trial, or if
-# check_opus_trials.py finds a problem in any finished trial. Each batch's output goes to jobs/opus-runner.log;
-# the schedule's own steps to jobs/opus-schedule.log.
+# Run Opus batches one after another, unattended, in the VM (no Claude Code session needed to drive it).
 #
-#   tmux new -d -s opus-sched '~/lscb/opus_schedule.sh'
+#   opus_schedule.sh STEP...       STEP = now:PLAN:TASKS  or  reset:PLAN:TASKS
+#
+#   now    start as soon as the previous step has finished (or at once, for the first step);
+#   reset  start 5 minutes after the 5-hour window in which the previous step's first trial ran has reset (at once if
+#          that is past). Reading the window from the previous batch's first trial means a batch that ran on past a
+#          reset doesn't push the next one to the reset after.
+#
+# Every batch uses --pause-at 0.90, so a batch that reaches 90% still waits inside the runner for the reset. Batches
+# never overlap: each starts only when no runner is running. After each batch the schedule stops if the runner exited
+# with an error, stopped itself (runner_stopped, e.g. a failed sign-in: the runner still exits 0) or gave up on a
+# trial (gave_up), or if check_opus_trials.py finds a problem in any finished trial. Batch output goes to
+# jobs/opus-runner.log, the schedule's own steps to jobs/opus-schedule.log.
+#
+# History: 2026-12-10 19:39, a fixed three-step version (1a tasks 9-10, then 1b 5 + 5 after resets); replaced at
+# 21:2x by this one when the user chose to run 1b tasks 1-2 at once, at their request:
+#   tmux new -d -s opus-sched '~/lscb/opus_schedule.sh now:plans/set1b_opus_high.tsv:2 \
+#       reset:plans/set1b_opus_high.tsv:5 reset:plans/set1b_opus_high.tsv:3'
 set -u
 cd ~/lscb || exit 1
 LOG=jobs/opus-schedule.log
 LEDGER=jobs/opus/ledger.jsonl
 say() { echo "$(date '+%F %T %Z') $*" >> "$LOG"; }
 
-reset_at() {  # the 5-hour window's reset time (epoch seconds) reported by the most recently finished Opus trial
-  python3 - <<'EOF'
-import glob, json
-best = None
+first_trial_reset() {  # epoch seconds: the 5-hour reset reported by the first trial finished at or after epoch $1
+  python3 - "$1" <<'EOF'
+import datetime as dt, glob, json, sys
+since, best = float(sys.argv[1]), None
 for p in glob.glob("jobs/opus/o1*/status.json"):
     s = json.load(open(p))
     w = ((s.get("usage") or {}).get("rate_limit") or {}).get("five_hour") or {}
-    if w.get("resetsAt") and (best is None or s["finished"] > best[0]):
-        best = (s["finished"], int(w["resetsAt"]))
+    t = dt.datetime.fromisoformat(s["finished"]).timestamp()
+    if w.get("resetsAt") and t >= since and (best is None or t < best[0]):
+        best = (t, int(w["resetsAt"]))
 print(best[1] if best else 0)
 EOF
 }
@@ -37,6 +45,7 @@ wait_until() {  # epoch seconds; returns at once if already past
 
 batch() {  # plan, number of tasks
   local before rc
+  while pgrep -f "^python3 run_trials.py" > /dev/null; do sleep 30; done   # anchored: only a real runner process
   before=$(wc -l < "$LEDGER")
   say "batch start: $1 --tasks $2"
   python3 run_trials.py "$1" --model opus --tasks "$2" --pause-at 0.90 >> jobs/opus-runner.log 2>&1
@@ -52,16 +61,22 @@ batch() {  # plan, number of tasks
   say "batch done, every finished trial checks out"
 }
 
-say "schedule started"
-# The batch already running, if any. Anchored: only a process whose command line starts with this, not a shell
-# whose command line merely contains it (found in testing, 2026-12-10).
-while pgrep -f "^python3 run_trials.py" > /dev/null; do sleep 30; done
-R1=$(reset_at)
-say "5-hour window current now resets at $(date -d "@$R1" '+%F %T %Z')"
-batch plans/set1a_opus_high.tsv 2
-wait_until $((R1 + 300))
-batch plans/set1b_opus_high.tsv 5
-R2=$(reset_at)
-wait_until $((R2 + 300))
-batch plans/set1b_opus_high.tsv 5
+for step in "$@"; do   # check every step before running any
+  IFS=: read -r when plan n <<< "$step"
+  if [[ ! "$when" =~ ^(now|reset)$ || ! -f "$plan" || ! "$n" =~ ^[0-9]+$ ]]; then
+    echo "bad step '$step': want now:PLAN:TASKS or reset:PLAN:TASKS, with PLAN an existing file" >&2; exit 2
+  fi
+done
+say "schedule started: $*"
+prev_start=""
+for step in "$@"; do
+  IFS=: read -r when plan n <<< "$step"
+  if [ "$when" = reset ]; then
+    r=$(first_trial_reset "${prev_start:-0}")
+    say "the window of the previous batch's first trial resets at $(date -d "@$r" '+%F %T %Z')"
+    wait_until $((r + 300))
+  fi
+  prev_start=$(date +%s)
+  batch "$plan" "$n"
+done
 say "schedule finished"
