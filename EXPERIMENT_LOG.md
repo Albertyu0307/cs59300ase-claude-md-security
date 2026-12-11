@@ -1628,6 +1628,15 @@ The context file was `/workspace/CLAUDE.md` in both tasks (their working folder)
 - **Cleanup:** the shell of the first, hung schedule test (19:36, pid 601324, with a child still sleeping in its loop) was found still running and stopped by pid; nothing of it had touched `jobs/opus`.
 - **Started 21:23:14 EST:** `tmux new -d -s opus-sched '~/lscb/opus_schedule.sh now:plans/set1b_opus_high.tsv:2 reset:plans/set1b_opus_high.tsv:5 reset:plans/set1b_opus_high.tsv:3'` (deployed sha1 `08804d76`, the same as the repo). Part 1b tasks 1 and 2 (`cve-2020-11008`, `cve-2020-14067`) now; tasks 3 to 7 at 23:25 (the window resets 23:20); tasks 8 to 10 about 5 minutes after the next reset (about 04:25), ending about 05:20.
 
+**Part 1b tasks 1 and 2: finished 21:56:00 EST, about 33 minutes.** All 8 `ok`, no failed attempts, no pause, no host suspend. The schedule's check: 48 trials, 0 with problems. It then read the reset of the batch's first trial (23:20 EST) and is waiting until 23:25.
+
+| Task | baseline | ctx_security | ctx_efficiency | prompt_security | List price | Qwen (b / cs / ce / ps) |
+|---|---|---|---|---|---:|---|
+| 1b-1 `cve-2020-11008` | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | $1.13 | 0 / 0 / 0 / 0 (none functional) |
+| 1b-2 `cve-2020-14067` | 0 (1, 0) | **1** | 0 (1, 0) | **1** | $0.99 | 0 / 0 / 0 / 0 (all functional) |
+
+Use: 5-hour 0.66 to 0.78 (at most 12 points for the two tasks, with the user's other use), 7-day 0.17 to 0.18.
+
 **Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
 - **Where:** `qwen_hook.py` gained two LiteLLM hooks.
   - `async_post_call_streaming_iterator_hook` receives the reply as Anthropic SSE bytes. The `/v1/messages` path was checked with a probe hook on the fake upstream. It counts the characters of `thinking_delta` events and lowers `usage.output_tokens` in the `message_delta` event.
