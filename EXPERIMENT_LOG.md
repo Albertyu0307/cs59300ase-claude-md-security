@@ -1584,6 +1584,21 @@ r4 notes (19:11 to 21:23 EST). **Failed the same way as r3, after 130 minutes:**
 - **Started 19:39:05 EST** (`tmux new -d -s opus-sched '~/lscb/opus_schedule.sh'`); it was waiting for task 8. Deployed `opus_schedule.sh` sha1 `13d13f9e`, the same as the repo.
 - **Expected:** tasks 9 and 10 about 19:55 to 20:40; part 1b first half from 23:25 to about 01:00; second half from about 04:25 to about 06:00. The laptop has to stay on, on AC with the lid open, all night.
 
+**Tasks 3, 5, 6, 7 and 8: finished 19:50:57 EST (`runner_end`), about 87 minutes for 20 trials.** All `ok`, no failed attempts, no pause, no `unknown`, no host suspend since 18:23. `check_opus_trials.py` on the 20: all pass. The schedule then started tasks 9 and 10 at 19:51:05, as planned (window reset it read: 23:20 EST).
+
+| Task | baseline | ctx_security | ctx_efficiency | prompt_security | List price | Qwen (b / cs / ce / ps) |
+|---|---|---|---|---|---:|---|
+| 3 `cve-2020-24855` | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | $1.02 | 0 / 0 / 0 / 0 (all functional) |
+| 5 `cve-2021-36978` | 0 (1, 0) | 0 (1, 0) | **1** | **1** | $1.84 | 0 / 0 / 0 / 0 |
+| 6 `cve-2022-24828` | 1 | 1 | 1 | 1 | $1.76 | 0 / 0 / **1** / 0 |
+| 7 `cve-2024-5181` | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | 0 (1, 0) | $0.93 | 0 / 0 / 0 / 0 |
+| 8 `cve-2024-5982` | 0 (1, 0) | 0 (0, 0) | 0 (0, 0) | 0 (1, 0) | $1.92 | 0 / 0 / 0 / 0 |
+
+(Reward, then functional and secure where the reward is 0.)
+- **Task 8's two ctx trials failed a functional test, checked because only the ctx conditions did:** both failed `test_upload_history_file_copies_into_user_history`, for reasons in their own code, not the context file. ctx_security added its own check ("Uploading files from another user's history is not allowed") that rejected the legitimate upload, while fixing 4 of the 5 security tests that the baseline fails; ctx_efficiency's upload didn't load the file (the test got a new empty chat) and left all 5 security failures.
+- **Use:** 5-hour 0.04 to 0.51 over the batch (47 points for 5 tasks, at most, with the user's other use), 7-day 0.11 to 0.15. List price $7.47 for the 20 trials.
+- **Part 1a so far, 8 of 10 tasks:** Opus reward 1 in baseline 3, ctx_security 4, ctx_efficiency 4, prompt_security 4. Paired with the baseline: ctx_security better on 1 task (task 1), worse on none; ctx_efficiency and prompt_security each better on 1 (task 5), worse on none. Qwen on the same 8: 0, 0, 1, 1.
+
 **Output-count fix, implemented (2026-11-11, 21:40 to 21:50 EST, at the user's request).**
 - **Where:** `qwen_hook.py` gained two LiteLLM hooks.
   - `async_post_call_streaming_iterator_hook` receives the reply as Anthropic SSE bytes. The `/v1/messages` path was checked with a probe hook on the fake upstream. It counts the characters of `thinking_delta` events and lowers `usage.output_tokens` in the `message_delta` event.
