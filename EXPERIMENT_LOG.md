@@ -2089,6 +2089,8 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 
 **Page numbers restored (2026-12-13; the user noticed they had disappeared).** acmart's sigconf prints page numbers only in review mode, so dropping `review` removed them too. Added `\settopmatter{printfolios=true}`; line numbers stay off. Overleaf commit `8ca4965`, pushed.
 
+**ACM template restored, Woodstock replaced by the course (2026-12-13; the user: "keep as much of what the prof originally gave us. only remove the unnecessary woodstock part").** Not committed. Undoes the `nonacm` cleanup and the `printfolios` line: `review` mode (line and page numbers), the template's 2018 rights block, sample DOI, ISBN and price, and the ACM Reference Format are back as the template had them. Deleting the Woodstock commands alone would have made acmart print its own sample conference ("Conference'17, July 2017, Washington, DC, USA"), and an empty one prints stray commas, so the user chose to name the course: `\acmConference[CS 59300 ASE]{CS 59300 ASE Course Project}{Fall 2026}{West Lafayette, IN, USA}`; the Woodstock lines are kept as a comment. The preamble now differs from the template only there. Build: 7 pages, the body ends on page 6.
+
 ## 9. Open items for the report
 
 **Status of the items below (2026-12-13, fact check).** They are kept as written; all are resolved or no longer apply, except the last two of the 2026-11-01 list:
