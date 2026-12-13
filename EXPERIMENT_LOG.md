@@ -2085,6 +2085,8 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 
 **Repo renamed (2026-12-13).** The user renamed the GitHub repo from `cs59300ase-context-file-security` to `cs59300ase-claude-md-security`, following the professor's point on terminology. Local remote set to `git@github.com:Albertyu0307/cs59300ase-claude-md-security.git` (checked with `git ls-remote`: `main` at `7e5cf2d`); GitHub redirects the old URL. Updated: the report's abstract link; the README's title ("Instructions in `CLAUDE.md` and the security of agent-written code"), first paragraph and two table rows. Kept on purpose, as identifiers in the data, scripts and this log: `context_file_agent.py`, the `ctx_` condition names, and the log's earlier wording.
 
+**Pushed (2026-12-13, the user's "yes" to committing and pushing both repos, with the blue text still unreviewed).** Overleaf repo `7a99202` (with the unpushed terminology commit `447f55d`; the final report instructions PDF added and the midpoint one removed from the final report folder). Experiment repo `8bd2db3` (results, scripts, README) and `f9b20c9` (log). The entries above marked "Not committed" are in these commits. The GitHub repo is still private.
+
 ## 9. Open items for the report
 
 **Status of the items below (2026-12-13, fact check).** They are kept as written; all are resolved or no longer apply, except the last two of the 2026-11-01 list:
