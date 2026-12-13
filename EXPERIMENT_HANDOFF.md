@@ -115,7 +115,7 @@ harbor run -d $DS -i $TASK -a nop --jobs-dir jobs/smoke   # expect all 0
 ### Step 3: real baseline run (uses Claude, ask the user first)
 Credentials, using either a subscription or an API key:
 ```bash
-# Subscription. See section 7 for the terms question before scaling this up.
+# Subscription.
 curl -fsSL https://claude.ai/install.sh | bash
 claude setup-token
 export CLAUDE_CODE_OAUTH_TOKEN=<token>
@@ -257,8 +257,7 @@ Task statements: 16 of 150 function-level statements contain "security", "secure
 1. Do the test runs on the subscription, and measure usage per run.
 2. Use those measurements to work out how many runs the subscription's limits allow, and over how long.
 3. If the limits don't allow 600 runs, reduce the sample. Instructor feedback accepts N=50 to 100, which gives 200 to 400 runs.
-4. Before scaling beyond the test runs, ask Anthropic support in writing whether the full study is acceptable on a subscription, describing the setup exactly. The terms above leave this open, and the downside of guessing is losing the account.
-5. Fallback that also costs nothing extra: API credits from the instructor's group, if they have any. The account is on Pro (confirmed 2026-11-01), and the search summary above listed plan API credits only for Max and Ultra.
+4. Fallback that also costs nothing extra: API credits from the instructor's group, if they have any. The account is on Pro (confirmed 2026-11-01), and the search summary above listed plan API credits only for Max and Ultra.
 
 ## 8. Report updates (not yet applied)
 
