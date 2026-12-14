@@ -2106,6 +2106,20 @@ Final report filled in from the results, 2026-12-08 (the user: "I am not down wi
 - **Not tested:** the setup steps follow the scripts' paths and section 1 of this log, but were not run on a fresh VM. Cloning the repo as `~/lscb` and linking `context_file_agent.py` into `~/lscb/agents` is a layout that matches the scripts' paths, not a record of how the study's VM got its files.
 - **Executable bit set** on `check_opus.sh`, `set_opus_token.sh` and `claude_run_opus.sh`, which git had as 100644: `run_trials.py --model opus` runs `claude_run_opus.sh` directly, and the README runs the other two with `./`. The VM's copies must already have been executable, since the Opus run called them directly.
 
+**Report: line-by-line review and improvement pass (2026-12-13; the user reviewed the final report from the Introduction on, then: "Now, go through the report again, and improve it. Mark anything new in blue again", then "turn to black" and "push all changes").** Outer repo, `Final Project Report/main.tex`; committed and pushed to Overleaf as `2b6a35d`. The user approved all of the text, so no blue text is left. Old wordings are kept as comments.
+- **Introduction:** the novelty sentence ("To our knowledge, this is the first study…"); the four conditions as a numbered list quoting the exact sentences; Contributions as a paragraph, with the repository link.
+- **Study Design:** the Setup's proxy paragraph cut to three sentences; the `+a/-b` notation defined in Conditions and Scoring; the task-set rule reworded; the refusal sentence dropped, since no run ended that way.
+- **Results:** Table 1 cells as percentage (count/97). Table 2 rebuilt to make one point, that the reminder helped Opus 5.5 far more than Qwen3.8-27B on the same 20 tasks: per model, the both-suites share and its difference from baseline.
+- **Discussion and Future Work, rewritten to the user's outline:**
+  - Key Design Decisions: the benchmark's automatic grading.
+  - Challenges and Lessons Learned: the proxy, compaction and outages. Working in rounds with Claude Code, with the user reviewing between rounds, and three examples from this log: the compaction replay, the Debian 11 package repair, and the Qwen output cap that leaked into the Opus test runs. Recommendations, including leaving several days for the runs.
+  - Findings Versus Expectations.
+  - Limitations: the time limit and compaction should understate the reminder's effect, consistent with the Opus check; the two download attempts (Set 2 task 35).
+  - Future Work: a larger study; real project instruction files.
+- **Abstract and Conclusion:** rewritten from the body.
+- **Improvement pass:** 35 changes, mostly splitting run-on sentences. Terms: "scenario" for the benchmark's 150 vulnerabilities, "task" for the function-level unit (450 tasks over three levels). The Conclusion now also states the drop in functional correctness (73.2% to 68.0%).
+- **Build:** 8 pages, no errors, no undefined references.
+
 ## 9. Open items for the report
 
 **Status of the items below (2026-12-13, fact check).** They are kept as written; all are resolved or no longer apply:
